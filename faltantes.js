@@ -1,17 +1,21 @@
 // Compara lo guardado con el viaje que confirmó la persona. Funciones puras, sin red.
 // No afirma requisitos migratorios: solo marca huecos y manda a la fuente oficial.
-import{iso,mas,nombra}from'./buscar.js';
+import{iso,mas,nombra,norm}from'./buscar.js';
 const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
 export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
 export function proponer(docs,yo){const g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(Boolean),v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
  return{nombre:'',anfitrion:yo||g[0]||'',menores:[],viajeros:g,ida:t[0]||'',vuelta:t.length>1?t.at(-1):'',avion:true,exterior:true,hotel:true,seguro:true,ignorar:[]}}
+// Papeles con fecha anterior al viaje son de otro viaje y no cuentan
+const SIEMPRE=['pasaporte','dni','menor','otro'];
+export const delViaje=(d,v)=>{if(!v.ida||SIEMPRE.includes(d.tipo))return true;const x=[d.fecha,d.hasta,...(d.fechas||[])].filter(Boolean);return!x.length||x.some(z=>z>=sig(v.ida,-3))};
+export const ETICKET='https://eticket.migracion.gob.do/';
 const COMUN=['hotel','traslado','auto','entrada'];
 // Carpeta de cada viajero. El anfitrión suma lo común y las tarjetas de embarque de todos.
-export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>nombra(d.texto,x)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&nombra(d.texto,p))),host=p===v.anfitrion;
+export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>nombra(d.texto,x)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&nombra(d.texto,p))),host=p===v.anfitrion;
  return{propios,comun:host?docs.filter(es):[],embarques:host?docs.filter(d=>d.tipo==='embarque'&&!es(d)&&!propios.includes(d)):[]}}
 export const deQuien=(x,p)=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor');
 export function faltantes(todos,v,hoy){
- if(!v)return[];const docs=todos.filter(d=>!d.foto),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
+ if(!v)return[];const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
  const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||nombra(d.texto,p))),sinNombre=ts=>docs.some(d=>ts.includes(d.tipo)&&!d.de&&!v.viajeros.some(p=>nombra(d.texto,p)));
  const cerca=(d,f)=>[d.fecha,...(d.fechas||[])].some(x=>x&&x>=sig(f,-1)&&x<=sig(f,1));
  for(const p of v.viajeros){
@@ -30,6 +34,7 @@ export function faltantes(todos,v,hoy){
    for(const f of en)if(!a.some(d=>d.tipo==='embarque'&&(d.fecha===f||d.fechas?.includes(f))))add('emb|'+p+f,`${p}: vuela el ${lindo(f)} y no está la tarjeta de embarque`)}
   if(v.seguro){const a=de(p,['seguro']),s=sinNombre(['seguro']);if(!a.length)add('seg|'+p,s?`${p}: no aparece en el seguro que guardaste. Confirmá si lo incluye`:`${p}: falta el seguro o la asistencia`,s?'revisar':'falta');
    else{const h=a.map(d=>d.hasta).filter(Boolean).sort().at(-1);if(h&&v.vuelta&&h<v.vuelta)add('segf|'+p,`${p}: el seguro parece terminar el ${lindo(h)}, antes de la vuelta`,'revisar')}}}
+ if(v.exterior&&/punta cana|dominicana/.test(norm(v.nombre+' '+docs.filter(d=>d.tipo==='hotel').map(d=>d.texto).join(' ')))&&!docs.some(d=>d.tipo==='visa'))add('eticket','No está el E-Ticket de República Dominicana para este viaje. Se completa en la página oficial','falta',ETICKET);
  if(v.hotel&&v.ida&&v.vuelta&&v.vuelta>v.ida){const h=docs.filter(d=>d.tipo==='hotel');if(!h.length)add('hotel','Falta el alojamiento: no hay ninguno guardado');
   else{for(const d of h)if(!d.fecha||!d.hasta)add('hf|'+d.id,`${d.titulo||'Un alojamiento'}: completá las fechas de entrada y salida`,'revisar');
    const abierto=h.some(d=>!d.fecha||!d.hasta),libres=[];for(let n=v.ida;n<v.vuelta;n=sig(n,1))if(!h.some(d=>d.fecha&&d.hasta&&d.fecha<=n&&n<d.hasta)&&!docs.some(d=>['vuelo','embarque'].includes(d.tipo)&&d.fecha===n&&d.hora>='18:00'))libres.push(n);

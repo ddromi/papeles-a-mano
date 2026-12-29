@@ -15,3 +15,7 @@ python3 -m http.server 8000
 ```
 
 Para instalarla en un teléfono hay que servir esta carpeta por HTTPS. No subas papeles ni copias de seguridad a esta carpeta.
+
+## Gmail (opcional)
+
+La app puede buscar mails de viaje con permiso de solo lectura. El navegador habla directo con Google: nada pasa por otro servidor y el permiso queda solo en memoria. Hace falta un ID de cliente propio de Google; los pasos están en la app, en el botón Gmail. No uses ni guardes acá el secreto de cliente.
