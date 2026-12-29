@@ -9,6 +9,7 @@ export function proponer(docs,yo){const g=[...new Set([yo,...docs.filter(d=>!d.f
 const SIEMPRE=['pasaporte','dni','menor','otro'];
 export const delViaje=(d,v)=>{if(!v.ida||SIEMPRE.includes(d.tipo))return true;const x=[d.fecha,d.hasta,...(d.fechas||[])].filter(Boolean);return!x.length||x.some(z=>z>=sig(v.ida,-3))};
 export const ETICKET='https://eticket.migracion.gob.do/';
+export const dominicana=(docs,v)=>/punta cana|dominicana|bavaro/.test(norm(v.nombre+' '+docs.filter(d=>d.tipo==='hotel').map(d=>d.texto).join(' ')));
 const COMUN=['hotel','traslado','auto','entrada'];
 // Carpeta de cada viajero. El anfitrión suma lo común y las tarjetas de embarque de todos.
 export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>nombra(d.texto,x)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&nombra(d.texto,p))),host=p===v.anfitrion;
@@ -26,7 +27,7 @@ export function faltantes(todos,v,hoy){
   if(ven&&ven<fin)add('ven|'+p+ven,`${p}: su documento vence el ${lindo(ven)}, antes de terminar el viaje`);
   else if(ven&&v.exterior&&ven<sig(fin,183))add('ven6|'+p+ven,`${p}: su documento vence menos de 6 meses después del viaje. Consultá qué pide el destino`,'revisar',OFICIAL);
   else if(id.length&&!ven)add('venc|'+p,`${p}: no pude leer cuándo vence su documento. Completalo`,'revisar');
-  const nac=id.map(d=>d.nac).find(Boolean);if(v.exterior&&(v.menores?.includes(p)||nac&&v.ida)){const m=nac?F(nac):null;m?.setFullYear(m.getFullYear()+18);if(v.menores?.includes(p)||v.ida<iso(m))add('menor|'+p,`${p} es menor de edad. Consultá qué papeles necesita para viajar`+(de(p,['menor']).length?'':'; no hay partida ni autorización guardada'),'revisar',OFICIAL)}
+  const nac=id.map(d=>d.nac).find(Boolean);if(v.exterior&&(v.menores?.includes(p)||nac&&v.ida)){const m=nac?F(nac):null;m?.setFullYear(m.getFullYear()+18);if(v.menores?.includes(p)||v.ida<iso(m)){if(!de(p,['menor']).length)add('menor|'+p,`${p} es menor: falta la partida, la libreta de familia u otra prueba del vínculo`)}}
   if(v.avion){const a=de(p,['vuelo','embarque']),s=sinNombre(['vuelo','embarque']);
    if(!a.length)add('vuelo|'+p,s?`${p}: no lo encontré en ningún pasaje, y hay uno sin nombre`:`${p}: falta el pasaje`,s?'revisar':'falta');
    else for(const[c,f]of[['ida',v.ida],['vuelta',v.vuelta]])if(f&&!a.some(d=>cerca(d,f)))add(c+'|'+p,`${p}: no encontré el pasaje de ${c}, cerca del ${lindo(f)}`);
@@ -34,7 +35,8 @@ export function faltantes(todos,v,hoy){
    for(const f of en)if(!a.some(d=>d.tipo==='embarque'&&(d.fecha===f||d.fechas?.includes(f))))add('emb|'+p+f,`${p}: vuela el ${lindo(f)} y no está la tarjeta de embarque`)}
   if(v.seguro){const a=de(p,['seguro']),s=sinNombre(['seguro']);if(!a.length)add('seg|'+p,s?`${p}: no aparece en el seguro que guardaste. Confirmá si lo incluye`:`${p}: falta el seguro o la asistencia`,s?'revisar':'falta');
    else{const h=a.map(d=>d.hasta).filter(Boolean).sort().at(-1);if(h&&v.vuelta&&h<v.vuelta)add('segf|'+p,`${p}: el seguro parece terminar el ${lindo(h)}, antes de la vuelta`,'revisar')}}}
- if(v.exterior&&/punta cana|dominicana/.test(norm(v.nombre+' '+docs.filter(d=>d.tipo==='hotel').map(d=>d.texto).join(' ')))&&!docs.some(d=>d.tipo==='visa'))add('eticket','No está el E-Ticket de República Dominicana para este viaje. Se completa en la página oficial','falta',ETICKET);
+ if(v.exterior&&!docs.some(d=>d.tipo==='visa')){if(dominicana(docs,v))add('eticket','El E-Ticket, el formulario para entrar y salir de República Dominicana','falta',ETICKET);else if(v.nombre)add('pais','Qué pide el país de destino para entrar','revisar')}
+ const tr=docs.filter(d=>d.tipo==='traslado');if(tr.length&&v.ida&&v.vuelta&&v.vuelta>v.ida&&!tr.some(d=>/ida y vuelta|round.?trip|llegada y salida/.test(norm(d.texto)))){const s=tr.map(d=>[d.fecha,...(d.fechas||[])].filter(Boolean)),h=f=>s.some(l=>l.some(x=>x>=sig(f,-1)&&x<=sig(f,1)));if(s.every(l=>l.length)&&h(v.ida)!==h(v.vuelta))add('trasl',`Del traslado solo veo ${h(v.ida)?'la ida. Confirmá si incluye la vuelta':'la vuelta. Confirmá si incluye la ida'}`,'revisar')}
  if(v.hotel&&v.ida&&v.vuelta&&v.vuelta>v.ida){const h=docs.filter(d=>d.tipo==='hotel');if(!h.length)add('hotel','Falta el alojamiento: no hay ninguno guardado');
   else{for(const d of h)if(!d.fecha||!d.hasta)add('hf|'+d.id,`${d.titulo||'Un alojamiento'}: completá las fechas de entrada y salida`,'revisar');
    const abierto=h.some(d=>!d.fecha||!d.hasta),libres=[];for(let n=v.ida;n<v.vuelta;n=sig(n,1))if(!h.some(d=>d.fecha&&d.hasta&&d.fecha<=n&&n<d.hasta)&&!docs.some(d=>['vuelo','embarque'].includes(d.tipo)&&d.fecha===n&&d.hora>='18:00'))libres.push(n);
