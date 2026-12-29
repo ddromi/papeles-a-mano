@@ -22,26 +22,61 @@ export function fechas(t,hoy,suelta=false){
  const x=norm(t),r=[];const add=(y,m,d)=>{y=+y;m=+m;d=+d;if(y<100)y+=2000;const f=new Date(y,m-1,d);if(y>1900&&y<2100&&f.getMonth()===m-1&&f.getDate()===d)r.push(iso(f))};
  for(const m of x.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g))add(m[1],m[2],m[3]);
  for(const m of x.matchAll(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/g))add(m[3],m[2],m[1]);
- for(const m of x.matchAll(/\b(\d{1,2})\s*(?:de\s+)?([a-z]{3,10})\.?(?:\s*(?:de\s+|del\s+)?(\d{4}|\d{2})\b(?!:))?/g)){const k=MES.findIndex(a=>a.includes(m[2]));if(k<0)continue;if(m[3])add(m[3],k+1,m[1]);else{let y=hoy.getFullYear();if(new Date(y,k,+m[1])<mas(hoy,-30))y++;add(y,k+1,m[1])}}
+ for(const m of x.matchAll(/\b(\d{1,2})[\s\-\/.]*(?:de\s+)?([a-z]{3,10})(?:\s?\/\s?[a-z]{3,10})?\.?(?:[\s\-\/,.]*(?:de\s+|del\s+)?(\d{4}|\d{2})\b(?!:|\s*(?:hs|h\b|kg)))?/g)){const k=MES.findIndex(a=>a.includes(m[2]));if(k<0)continue;if(m[3])add(m[3],k+1,m[1]);else{let y=hoy.getFullYear();if(new Date(y,k,+m[1])<mas(hoy,-30))y++;add(y,k+1,m[1])}}
  if(suelta)for(const m of x.matchAll(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/g)){let y=hoy.getFullYear();if(new Date(y,m[2]-1,+m[1])<mas(hoy,-30))y++;add(y,m[2],m[1])}
  return[...new Set(r)].sort()}
+const lev=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]};
 const toks=g=>norm(g).split(/[^a-z0-9ñ]+/).filter(z=>z.length>2);
-export const nombra=(texto,p)=>{const w=toks(p),x=new Set(toks(texto));return w.length>1&&w.every(z=>x.has(z))};
+// ¿La palabra leída es este nombre? Tolera un error de lectura y nombres pegados (GOMEZ/MARTINMR)
+const esNombre=(w,n)=>w===n||n.length>=5&&Math.abs(w.length-n.length)<2&&w[0]===n[0]&&lev(w,n)<=1||n.length>=4&&w.startsWith(n)&&(/^(mr|mrs|ms|mstr|miss|chd|inf|adt)$/.test(w.slice(n.length))||w.length>=n.length+5);
+// Nombre de pila y al menos un apellido, cerca uno del otro. Devuelve la posición o -1
+export function donde(texto,p,cerca=4){const n=toks(p);if(n.length<2)return -1;const x=norm(texto).split(/[^a-z0-9ñ]+/).filter(z=>z.length>1),pila=[],ape=[];x.forEach((w,i)=>{if(esNombre(w,n[0]))pila.push(i);if(n.slice(1).some(m=>esNombre(w,m)))ape.push(i)});for(const a of pila)if(ape.some(b=>b!==a&&Math.abs(a-b)<=cerca))return a;return -1}
+export const nombra=(texto,p)=>donde(texto,p)>=0;
 const COMPARTE=['hotel','traslado','auto','entrada','vuelo'],lindoN=s=>s.toLowerCase().replace(/(^|[\s'-])\S/g,c=>c.toUpperCase());
 const ruido=/\b(MR|MRS|MS|MSTR|MISS|SR|SRA|ADT|CHD|INF)\b/g;
 function nombreEn(texto){const U=texto.toUpperCase();
  const z=U.replace(/ /g,'').match(/P[<A-Z][A-Z]{3}([A-Z<]+?)<<([A-Z]+(?:<[A-Z]+)*)/);if(z)return lindoN([z[2],z[1]].map(s=>s.replace(/</g,' ').trim()).join(' '));
  const b=U.match(/\b([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\/([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\b/);if(b&&!/^(FEB|JAN|ENE|ABR|APR|DIC|DEC|AGO|AUG|SEX|FECHA|DATE|NAME|NOMBRE|GATE|PUERTA)$/.test(b[1])&&!/^(NOMBRE|NAME|DATE|FECHA|GATE)/.test(b[2]))return lindoN((b[2].replace(ruido,'')+' '+b[1]).replace(/\s+/g,' ').trim());
  const n=U.match(/(?:PASAJERO|PASSENGER|TITULAR|ASEGURADO|BENEFICIARIO)(?: NAME)?\s*:\s*([A-ZÁÉÍÓÚÑ']{2,}(?:[ \t]+[A-ZÁÉÍÓÚÑ']{2,}){1,3})/);if(n)return lindoN(n[1].replace(ruido,'').replace(/\b(VUELO|FECHA|DNI|DOCUMENTO|POLIZA|PÓLIZA|ASIENTO).*$/,'').replace(/\s+/g,' ').trim());return''}
-export function reconocer(texto,archivo,gente,hoy){
- const t=norm(texto),a=norm(archivo).replace(/[_\-.()]/g,' ');let tipo='otro',mejor=0;
- for(const[k,v]of Object.entries(TIPOS)){let p=v.d.reduce((s,r,i)=>s+(r.test(t)?(i?1.5:3):0),0);if(v.d.some(r=>r.test(a))||v.q.some(w=>a.split(/\s+/).includes(w)))p+=2;if(p>mejor){mejor=p;tipo=k}}
- const con=gente.filter(g=>nombra(texto,g));let de=con.length===1?con[0]:con.length?'':nombreEn(texto);if(['hotel','traslado','auto','entrada'].includes(tipo))de='';
- const f=fechas(texto,hoy),h=iso(hoy),fut=f.filter(d=>d>=h),r={tipo,de,fecha:'',hasta:'',vence:'',nac:'',fechas:[],varios:con.length>1};
- if(['pasaporte','dni','visa'].includes(tipo)){const z=t.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/),y=(s,nac)=>{const a=+s.slice(0,2);return`${nac&&2000+a>hoy.getFullYear()?1900+a:2000+a}-${s.slice(2,4)}-${s.slice(4)}`},ok=x=>!isNaN(new Date(x+'T12:00'));if(z){if(ok(y(z[1],1)))r.nac=y(z[1],1);if(ok(y(z[2])))r.vence=y(z[2])}else r.vence=f.at(-1)>h?f.at(-1):''}
- else if(!['menor','factura'].includes(tipo)){r.fecha=fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque'].includes(tipo))r.fechas=fut}
- r.letras=t.replace(/[^a-z0-9]/g,'').length;r.seguro=mejor>=3&&tipo!=='otro'&&!(['pasaporte','dni','embarque','seguro'].includes(tipo)&&!de&&con.length<2);return r}
-const lev=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]};
+// Pistas con peso: [expresión, puntos]. Gana el tipo que más suma, no el primero que aparece.
+const PISTAS={
+ embarque:[[/boarding ?pass|tarjeta de embarque|pase de abordar|cartao de embarque/,6],[/hora de embarque|boarding time|embarque \d\d:/,3],[/\b(asiento|seat|assento)\b/,2],[/\b(puerta|gate|portao)\b/,1.5],[/\b(grupo|group|zona|zone)\b/,1],[/\b\d{1,2}[a-k]\b/,1],[/\b[a-z]{2} ?\d{3,4}\b/,1]],
+ vuelo:[[/e-?ticket|billete electronico|electronic ticket|itinerario|itinerary/,5],[/codigo de reserva|booking (ref|code)|localizador|\bpnr\b|record locator/,3],[/\b(vuelos?|flights?)\b/,1.5],[/equipaje|baggage|valija|carry.?on/,1],[/pasajeros?\b|passengers?\b/,1],[/\b[a-z]{2} ?\d{3,4}\b[\s\S]+\b[a-z]{2} ?\d{3,4}\b/,1.5],[/\([a-z]{3}\)[\s\S]*\([a-z]{3}\)/,2.5]],
+ hotel:[[/check.?in[\s\S]*check.?out/,4],[/\bin ?:[\s\S]*\bout ?:/,3],[/(entrada|llegada|ingreso|arrival) ?:[\s\S]*(salida|egreso|departure) ?:/,3],[/\b\d+ (noches?|nights?)\b/,2.5],[/habitacion|\brooms?\b|\bsuite\b|\bdbl\b/,2],[/regimen|all.inclusive|todo incluido|desayuno|breakfast|media pension/,2],[/huesped|\bguests?\b/,2],[/\b(hotel|resort|hostel|apart|alojamiento|airbnb|booking)\b/,1.5]],
+ traslado:[[/\b(traslados?|transfers?|shuttle)\b/,3],[/(servicio|voucher|reserva) (de )?(traslado|transfer)|traslado (regular|privado|de llegada|de salida|in|out)/,3],[/pick.?up|recogida|chofer|\bdriver\b/,2],[/aeropuerto[^.\n]{0,25}hotel|hotel[^.\n]{0,25}aeropuerto/,2]],
+ seguro:[[/asistencia al viajero|travel (assistance|insurance)|certificado de cobertura|seguro de viajero|voucher de asistencia/,5],[/cobertura|coverage/,2],[/\bpoliza|\bpolicy\b/,2],[/beneficiari|asegurad|insured/,2],[/vigencia|validity/,1.5],[/(asistencia|gastos) medic|medical/,2],[/emergencia|emergency/,1],[/assist ?card|universal assistance|coris|travel ace|assist.?med|\baxa\b|allianz/,2]],
+ factura:[[/factura [abcem]\b|\binvoice\b/,6],[/\brecibo\b|\breceipt\b|comprobante de pago/,5],[/\bcuit\b/,1],[/\biva\b|subtotal/,2],[/\bcae\b/,2]],
+ menor:[[/(acta|partida|certificado) de nacimiento|birth certificate/,7],[/registro civil/,2],[/inscribe el nacimiento/,3],[/autoriz\w+[^.]{0,60}(salir|viaj)/,5],[/menor(es)? de edad|hij[oa] menor/,2]],
+ pasaporte:[[/p<[a-z]{3}[a-z<]{5}/,7],[/pasaporte|passport/,3],[/surname|given names/,1.5],[/autoridad|authority|expiry/,1]],
+ dni:[[/documento nacional de identidad|registro nacional de las personas/,6],[/cedula de identidad/,6],[/ejemplar|tramite/,1.5],[/apellido|surname/,1],[/mercosur/,1],[/fecha de vencimiento|date of expiry/,1]],
+ visa:[[/travel authorization|\besta\b.{0,30}(approved|aprobad)|visa type|tipo de visa|tipo de visado/,6],[/formulario.{0,30}(ingreso|migra)|(ingreso|entrada) y salida.{0,30}dominicana|migracion.{0,40}dominicana/,6]],
+ auto:[[/alquiler de (auto|coche|vehiculo)|car rental|rent.?a.?car/,6],[/conductor|licencia de conducir/,1.5]],
+ entrada:[[/entrada general|admission|admit one/,5],[/\b(excursion|museo|\w*tour|parque)\b/,2.5]]};
+const CLAVES='pasaporte passport documento identidad nacimiento vencimiento embarque boarding asistencia cobertura traslado habitacion registro nacional personas apellido surname beneficiarios vigencia factura equipaje desayuno mercosur itinerario certificado autorizo'.split(' ');
+const arreglar=t=>t.replace(/[a-zñ]{6,}/g,w=>CLAVES.includes(w)?w:CLAVES.find(c=>c[0]===w[0]&&Math.abs(c.length-w.length)<2&&lev(c,w)<=(c.length>8?2:1))||w);
+const puntuar=t=>Object.fromEntries(Object.entries(PISTAS).map(([k,l])=>[k,l.reduce((s,[r,p])=>s+(r.test(t)?p:0),0)]));
+// Códigos de barras de tarjetas de embarque (IATA) y del DNI argentino
+export function leerCodigo(c,hoy){const b=c.match(/^M\d([A-Z \/.'-]{20}).([A-Z0-9 ]{7})([A-Z]{3})([A-Z]{3})([A-Z0-9 ]{3})([0-9A-Z ]{5})(\d{3})/);
+ if(b){let y=hoy.getFullYear(),d=new Date(y,0,+b[7]);if(d<mas(hoy,-180))d=new Date(++y,0,+b[7]);else if(d>mas(hoy,190))d=new Date(--y,0,+b[7]);return{tipo:'embarque',nombre:b[1].trim(),fecha:iso(d),titulo:`${b[3]} a ${b[4]}, ${b[5].trim()}${+b[6].replace(/\D/g,'')}`}}
+ const p=c.split('@').map(x=>x.trim()),f=x=>fechas(x||'',hoy)[0]||'';if(p.length>=7&&/^\d{7,8}$/.test(p[4]))return{tipo:'dni',nombre:p[2]+' '+p[1],nac:f(p[6])};if(p.length>=9&&/^\d{7,8}$/.test(p[1]))return{tipo:'dni',nombre:p[5]+' '+p[4],nac:f(p[7])};return null}
+const y6=(s,nac,hoy)=>{const a=+s.slice(0,2),x=`${nac&&2000+a>hoy.getFullYear()?1900+a:2000+a}-${s.slice(2,4)}-${s.slice(4)}`;return isNaN(new Date(x+'T12:00'))?'':x};
+const PERSONAL=['pasaporte','dni','embarque','menor','visa'];
+export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],viaje=false}={}){
+ const t=arreglar(norm(texto)),pt=puntuar(t),pa=puntuar(norm(archivo).replace(/[_\-.()]/g,' ').replace(/boardingpass/,'boarding pass')),pc=puntuar(norm(ctx));
+ for(const k in pt)pt[k]+=Math.min(4,pa[k])*.8+Math.min(5,pc[k])*.7;
+ const w=norm(archivo+' '+ctx).split(/[^a-z]+/);for(const[k,v]of Object.entries(TIPOS))if(v.q.some(q=>q.length>3&&w.includes(q)))pt[k]=(pt[k]||0)+2;
+ if(/^[\s\S]{0,60}\b(hotel|resort)\b/.test(t))pt.hotel+=1.5;if(pt.dni>=6)pt.pasaporte-=2;
+ let[[tipo,mejor],[,otro]]=Object.entries(pt).sort((a,b)=>b[1]-a[1]),seguro=mejor>=4&&mejor-otro>=1.5;if(mejor<1.5)tipo='otro';if(cod){tipo=cod.tipo;seguro=true}
+ const todo=(cod?cod.nombre+' \n ':'')+texto,id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;
+ let con=gente.map(g=>[g,donde(cod?cod.nombre:todo,g,lejos)]).filter(x=>x[1]>=0);if(!con.length&&cod)con=gente.map(g=>[g,donde(texto,g,lejos)]).filter(x=>x[1]>=0);
+ if(!con.length&&ctx)con=gente.map(g=>[g,donde(ctx,g)]).filter(x=>x[1]>=0);if(!con.length&&ctx){const c=norm(ctx).split(/[^a-zñ]+/);con=gente.filter(g=>c.includes(toks(g)[0])).map(g=>[g,0])}
+ con.sort((a,b)=>a[1]-b[1]);let de=con.length===1?con[0][0]:'';
+ if(tipo==='menor'&&con.length>1)de=(con.find(x=>menores.includes(x[0]))||con[0])[0];
+ if(!con.length&&!viaje)de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura'].includes(tipo))de='';
+ const f=fechas(texto,hoy),h=iso(hoy),fut=f.filter(d=>d>=h),r={tipo,de,fecha:'',hasta:'',vence:'',nac:'',fechas:[],varios:con.length>1,titulo:cod?.titulo||''};
+ if(id||tipo==='visa'){const z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/);if(z){r.nac=y6(z[1],1,hoy);r.vence=y6(z[2],0,hoy)}else{r.vence=f.at(-1)>h?f.at(-1):'';if(id&&f.length>1&&f[0]<h)r.nac=f[0]}if(cod?.nac)r.nac=cod.nac}
+ else if(!['menor','factura'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
+ r.letras=t.replace(/[^a-z0-9]/g,'').length;r.puntos=mejor;r.seguro=seguro&&tipo!=='otro'&&!(PERSONAL.includes(tipo)&&!de);return r}
 const igual=(a,b)=>{if(a===b||a===b+'s'||a===b+'es')return true;const m=Math.min(a.length,b.length);return a[0]===b[0]&&m>=5&&lev(a,b)<=(Math.max(a.length,b.length)>=7?2:1)};
 const NADA=new Set('el la los las un una de del al a en para por que y o con me mi mis lo le se es esta este estoy traeme trae traer mostrame mostra mostrar dame pasame necesito quiero busca buscame buscar ver abrir abri donde papel papeles cosa tarjeta check in checkin hoy manana pasado proximo proxima siguiente ahora ya viaje favor piden pide pidieron tengo'.split(' '));
 export function buscar(q,docs,yo,hoy){
