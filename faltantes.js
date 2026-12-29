@@ -4,7 +4,12 @@ import{iso,mas,nombra}from'./buscar.js';
 const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
 export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
 export function proponer(docs,yo){const g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(Boolean),v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
- return{viajeros:g,ida:t[0]||'',vuelta:t.length>1?t.at(-1):'',avion:true,exterior:true,hotel:true,seguro:true,ignorar:[]}}
+ return{nombre:'',anfitrion:yo||g[0]||'',menores:[],viajeros:g,ida:t[0]||'',vuelta:t.length>1?t.at(-1):'',avion:true,exterior:true,hotel:true,seguro:true,ignorar:[]}}
+const COMUN=['hotel','traslado','auto','entrada'];
+// Carpeta de cada viajero. El anfitrión suma lo común y las tarjetas de embarque de todos.
+export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>nombra(d.texto,x)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&nombra(d.texto,p))),host=p===v.anfitrion;
+ return{propios,comun:host?docs.filter(es):[],embarques:host?docs.filter(d=>d.tipo==='embarque'&&!es(d)&&!propios.includes(d)):[]}}
+export const deQuien=(x,p)=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor');
 export function faltantes(todos,v,hoy){
  if(!v)return[];const docs=todos.filter(d=>!d.foto),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
  const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||nombra(d.texto,p))),sinNombre=ts=>docs.some(d=>ts.includes(d.tipo)&&!d.de&&!v.viajeros.some(p=>nombra(d.texto,p)));
@@ -17,7 +22,7 @@ export function faltantes(todos,v,hoy){
   if(ven&&ven<fin)add('ven|'+p+ven,`${p}: su documento vence el ${lindo(ven)}, antes de terminar el viaje`);
   else if(ven&&v.exterior&&ven<sig(fin,183))add('ven6|'+p+ven,`${p}: su documento vence menos de 6 meses después del viaje. Consultá qué pide el destino`,'revisar',OFICIAL);
   else if(id.length&&!ven)add('venc|'+p,`${p}: no pude leer cuándo vence su documento. Completalo`,'revisar');
-  const nac=id.map(d=>d.nac).find(Boolean);if(nac&&v.ida&&v.exterior){const m=F(nac);m.setFullYear(m.getFullYear()+18);if(v.ida<iso(m))add('menor|'+p,`${p} es menor de edad. Consultá qué papeles necesita para viajar`+(de(p,['menor']).length?'':'; no hay partida ni autorización guardada'),'revisar',OFICIAL)}
+  const nac=id.map(d=>d.nac).find(Boolean);if(v.exterior&&(v.menores?.includes(p)||nac&&v.ida)){const m=nac?F(nac):null;m?.setFullYear(m.getFullYear()+18);if(v.menores?.includes(p)||v.ida<iso(m))add('menor|'+p,`${p} es menor de edad. Consultá qué papeles necesita para viajar`+(de(p,['menor']).length?'':'; no hay partida ni autorización guardada'),'revisar',OFICIAL)}
   if(v.avion){const a=de(p,['vuelo','embarque']),s=sinNombre(['vuelo','embarque']);
    if(!a.length)add('vuelo|'+p,s?`${p}: no lo encontré en ningún pasaje, y hay uno sin nombre`:`${p}: falta el pasaje`,s?'revisar':'falta');
    else for(const[c,f]of[['ida',v.ida],['vuelta',v.vuelta]])if(f&&!a.some(d=>cerca(d,f)))add(c+'|'+p,`${p}: no encontré el pasaje de ${c}, cerca del ${lindo(f)}`);

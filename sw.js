@@ -1,5 +1,5 @@
 // Guarda la app completa en el aparato para que abra sin señal. No maneja papeles, salvo los que llegan por "Compartir".
-const VERSION='papeles-2',BASE=new URL('./',self.location).href;
+const VERSION='papeles-3',BASE=new URL('./',self.location).href;
 const ARCHIVOS=['./','index.html','app.js','buscar.js','faltantes.js','manifest.webmanifest','icono-192.png','icono-512.png','lib/fflate.js','lib/pdf.min.js','lib/pdf.worker.min.js','lib/tesseract.min.js','lib/worker.min.js','lib/tesseract-core-simd-lstm.wasm.js','lib/spa.traineddata.gz'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(ARCHIVOS.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('papeles-')&&x!==VERSION).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
