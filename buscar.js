@@ -10,6 +10,7 @@ export const TIPOS={
  traslado:{n:'Traslado',q:['traslado','transfer','remis','taxi','chofer','micro','bus','tren'],d:[/traslado|transfer/,/pick.?up|chofer|driver/]},
  seguro:{n:'Seguro o asistencia',q:['seguro','asistencia','medico','doctor','hospital','clinica','poliza'],d:[/asistencia al viajero|travel assistance|assist/,/poliza|\bseguro\b|insurance/,/cobertura|coverage/]},
  auto:{n:'Alquiler de auto',q:['auto','coche','alquiler','rentadora','rental'],d:[/alquiler de (auto|coche|vehiculo)|car rental|rent a car/]},
+ estacionamiento:{n:'Estacionamiento',q:['estacionamiento','parking','cochera','garage','garaje','patente'],d:[/estacionamiento|parking|cochera/]},
  menor:{n:'Partida o autorización de menor',q:['partida','nacimiento','autorizacion','menor','permiso'],d:[/partida de nacimiento|acta de nacimiento/,/autorizacion de viaje|menor(es)? de edad/]},
  visa:{n:'Visa, E-Ticket o permiso de ingreso',q:['visa','esta','eta','visado','eticket','migracion','formulario'],d:[/\bvisa(do)?\b/,/travel authorization/]},
  entrada:{n:'Entrada',q:['entrada','museo','excursion','show','recital','parque'],d:[/entrada general|admission|admit one/,/excursion|museo|\btour\b/]},
@@ -60,12 +61,13 @@ const PISTAS={
  dni:[[/documento nacional de identidad|registro nacional de las personas/,6],[/cedula de identidad/,6],[/ejemplar|tramite/,1.5],[/apellido|surname/,1],[/mercosur/,1],[/fecha de vencimiento|date of expiry/,1]],
  visa:[[/eticket\.migracion|e-?ticket[\s\S]{0,300}(direccion general de migracion|republica dominicana)|(direccion general de migracion|republica dominicana)[\s\S]{0,300}e-?ticket/,9],[/travel authorization|\besta\b.{0,30}(approved|aprobad)|visa type|tipo de visa|tipo de visado/,6],[/formulario.{0,30}(ingreso|migra)|(ingreso|entrada) y salida.{0,30}dominicana|migracion.{0,40}dominicana/,6]],
  auto:[[/alquiler de (auto|coche|vehiculo)|car rental|rent.?a.?car/,6],[/conductor|licencia de conducir/,1.5]],
+ estacionamiento:[[/reserva (de |del )?(estacionamiento|parking|cochera)|(estacionamiento|parking|cochera)[^.\n]{0,30}(aeropuerto|larga estadia|\bmdz\b|\beze\b|\baep\b)|airport parking/,6],[/estacionamiento|\bparking\b|\bcochera\b/,2],[/\bpatente\b|license plate/,2.5],[/retira tu ticket|ubicacion contratada|ticket de acceso/,2]],
  entrada:[[/entrada general|admission|admit one/,5],[/\b(excursion|museo|\w*tour|parque)\b/,2.5]]};
 const CLAVES='pasaporte passport documento identidad nacimiento vencimiento embarque boarding asistencia cobertura traslado habitacion registro nacional personas apellido surname beneficiarios vigencia factura equipaje desayuno mercosur itinerario certificado autorizo'.split(' ');
 const arreglar=t=>t.replace(/[a-zñ]{6,}/g,w=>CLAVES.includes(w)?w:CLAVES.find(c=>c[0]===w[0]&&Math.abs(c.length-w.length)<2&&lev(c,w)<=(c.length>8?2:1))||w);
 const puntuar=t=>Object.fromEntries(Object.entries(PISTAS).map(([k,l])=>[k,l.reduce((s,[r,p])=>s+(r.test(t)?p:0),0)]));
 // Códigos de barras de tarjetas de embarque (IATA) y del DNI argentino
-export function leerCodigo(c,hoy){const b=c.match(/^M\d([A-Z \/.'-]{20}).([A-Z0-9 ]{7})([A-Z]{3})([A-Z]{3})([A-Z0-9 ]{3})([0-9A-Z ]{5})(\d{3})/);
+export function leerCodigo(c,hoy){if(/^C[A-Z]{3}\d{12}$/.test(c.trim()))return{tipo:'estacionamiento',nombre:'',titulo:'Código QR para salir'};const b=c.match(/^M\d([A-Z \/.'-]{20}).([A-Z0-9 ]{7})([A-Z]{3})([A-Z]{3})([A-Z0-9 ]{3})([0-9A-Z ]{5})(\d{3})/);
  if(b){let y=hoy.getFullYear(),d=new Date(y,0,+b[7]);if(d<mas(hoy,-334))d=new Date(++y,0,+b[7]);else if(d>mas(hoy,31))d=new Date(--y,0,+b[7]);return{tipo:'embarque',nombre:b[1].trim(),fecha:iso(d),titulo:`${b[3]} a ${b[4]}, ${b[5].trim()}${+b[6].replace(/\D/g,'')}`}}
  const p=c.split('@').map(x=>x.trim()),f=x=>fechas(x||'',hoy)[0]||'';if(p.length>=7&&/^\d{7,8}$/.test(p[4]))return{tipo:'dni',nombre:p[2]+' '+p[1],nac:f(p[6])};if(p.length>=9&&/^\d{7,8}$/.test(p[1]))return{tipo:'dni',nombre:p[5]+' '+p[4],nac:f(p[7])};return null}
 // "la partida de Valen": un nombre o apodo que apunta a una sola persona
@@ -78,6 +80,7 @@ const y6=(s,nac,hoy)=>{const a=+s.slice(0,2),x=`${nac&&2000+a>hoy.getFullYear()?
 const PERSONAL=['pasaporte','dni','embarque','menor','visa'];
 // Prueba de que es un pasaje de avión y no un papel que solo nombra el vuelo
 const AEREO=/e-?ticket|billete electronico|electronic ticket|itinerary receipt|\bpnr\b|(\bvuelo|\bflight)[\s\S]*(equipaje|baggage)|\([a-z]{3}\)[\s\S]*\([a-z]{3}\)/;
+const INVITA=/\b(hace|hacer|realiza|realizar|completa|obten|obtene|obtener|descarga|descargar|consegui|recibi|recibiras|vas a recibir)\b[^.\n]{0,40}(check.?in|tarjetas? de embarque)|no es (la|una) tarjeta de embarque|check.?in (abre|se abre|estara|disponible)/;
 const plano=s=>norm(s).replace(/[^a-z0-9ñ]+/g,' ').trim();
 // Lo que la persona enseñó: "si dice X, es un traslado"
 export const enseñado=(reglas,...ts)=>{const t=' '+ts.map(plano).join(' ')+' ';return reglas.filter(r=>plano(r.p)&&t.includes(' '+plano(r.p)+' ')).sort((a,b)=>b.p.length-a.p.length)[0]||null};
@@ -95,7 +98,9 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
  const w=norm(archivo+' '+ctx).split(/[^a-z]+/);for(const[k,v]of Object.entries(TIPOS))if(v.q.some(q=>q.length>3&&w.includes(q)))pt[k]=(pt[k]||0)+2;
  if(/^[\s\S]{0,60}\b(hotel|resort)\b/.test(t))pt.hotel+=1.5;if(pt.dni>=6)pt.pasaporte-=2;
  const nada=!AEREO.test(t);if(nada&&pt.traslado>=3)pt.vuelo=Math.min(pt.vuelo,pt.traslado-2);if(nada&&pt.traslado>=5)pt.embarque=Math.min(pt.embarque,pt.traslado-2);
- if(pt.pago>=6)for(const k of['hotel','traslado','vuelo','auto'])if(pt[k]<8)pt[k]=Math.min(pt[k],pt.pago-3);
+ if(pt.pago>=6)for(const k of['hotel','traslado','vuelo','auto','estacionamiento'])if(pt[k]<8)pt[k]=Math.min(pt[k],pt.pago-3);
+ // Un mail que invita a hacer el check-in, o una reserva, nombra la tarjeta de embarque pero no lo es
+ if(!cod&&pt.embarque>=pt.vuelo&&(INVITA.test(t)||!/\b\d{1,2} ?[a-l]\b/.test(t)&&/codigo de reserva|numero de orden|itinerario|e-?ticket/.test(t)&&!/hora de embarque|boarding time|\b(puerta|gate)\b/.test(t))){pt.vuelo=Math.max(pt.vuelo,pt.embarque);pt.embarque=Math.min(pt.embarque,pt.vuelo-3)}
  let[[tipo,mejor],[,otro]]=Object.entries(pt).sort((a,b)=>b[1]-a[1]),seguro=mejor>=4&&mejor-otro>=1.5;if(mejor<1.5)tipo='otro';if(tipo==='vuelo'&&nada)seguro=false;const reg=enseñado([...reglas,...FABRICA],texto,archivo,ctx);if(cod){tipo=cod.tipo;seguro=true}else if(reg){tipo=reg.tipo;seguro=true}
  const todo=(cod?cod.nombre+' \n ':'')+texto,id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;
  let con=gente.map(g=>[g,donde(cod?cod.nombre:todo,g,lejos)]).filter(x=>x[1]>=0);if(!con.length&&cod)con=gente.map(g=>[g,donde(texto,g,lejos)]).filter(x=>x[1]>=0);
@@ -109,12 +114,12 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
   if(!q)for(const z of T.matchAll(/nacimiento de(?! la)|inscri\w+ (?:a|el nacimiento)|inscript[oa]\b|\bhij[oa]\b(?! de)|\bmenor\b|nombres?[^:\n]{0,20}:/g)){const c=hijos.map(x=>[x[0],donde(T.slice(z.index,z.index+110),x[0])]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];if(c){q=c[0];break}}
   if(!q)q=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(q)de=q;else if(con.length>1||con.length===1&&menores.length&&!menores.includes(con[0][0])){de='';seguro=false}}
  const suyo=!varios&&!cod&&(tipo==='seguro'||!viaje&&tipo!=='menor')?nombreEn(texto):'';if(suyo&&con.length&&!con.some(x=>donde(suyo,x[0])>=0))de=suyo;
- if(!varios&&!con.length&&(!viaje||tipo==='seguro'))de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura','pago'].includes(tipo))de='';
+ if(!varios&&!con.length&&(!viaje||tipo==='seguro'))de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','estacionamiento','entrada','factura','pago'].includes(tipo))de='';
  // Si el nombre del archivo dice de quién es, manda eso: en el DNI o la partida de un menor también figuran los padres
  if(!cod&&!varios&&PERSONAL.includes(tipo)&&(id||tipo==='menor')){const a=gente.filter(g=>donde(archivo,g)>=0);if(a.length===1&&(id||!menores.length||menores.includes(a[0]))){de=a[0];if(mejor>=4&&mejor-otro>=1.5)seguro=true}}
  const f=fechas(texto,hoy),h=iso(hoy),fut=f.filter(d=>d>=h),r={tipo,de,fecha:'',hasta:'',vence:'',nac:'',fechas:[],varios:con.length>1,titulo:cod?.titulo||''};
  if(id||tipo==='visa'){const z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/);if(z){r.nac=y6(z[1],1,hoy);r.vence=y6(z[2],0,hoy)}else if(id){const d=vencDni(texto,hoy);r.vence=d.vence;r.nac=d.nac}else{r.vence=f.at(-1)>h?f.at(-1):''}if(cod?.nac)r.nac=cod.nac}
- else if(!['menor','factura','pago'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque','traslado'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
+ else if(!['menor','factura','pago'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro','estacionamiento'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque','traslado'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
  if(tipo==='pago'){const x=leerPago(texto),q=x.donde?', '+x.donde:'';r.titulo=x.no?'Pago rechazado'+q:x.si?'Pago aprobado'+q:''}
  if(tipo==='menor'){r.titulo=/autoriz\w+[^.]{0,60}(salir|viaj)/.test(t)&&pt.menor<9?'Autorización de viaje':/libreta (civil )?de familia/.test(t)?'Libreta de familia':/nacimiento|birth/.test(t)||/nacimiento/.test(norm(archivo+ctx))?'Partida de nacimiento':'';const z=norm(texto).search(/fecha de nacimiento|\bnacio\b|nacid[oa] el/);if(z>=0)r.nac=fechas(texto.slice(z,z+140),hoy).find(x=>x<h)||''}
  // Solo fechas pasadas: es de otro viaje, se guarda con su fecha

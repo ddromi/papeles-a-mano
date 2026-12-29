@@ -55,5 +55,5 @@ export async function consultar(q,docs,{clave,gente,viaje,gastar}){let queda=600
 // Suma lo que entendió la IA a la lectura local. Mandan el código de barras y lo que la persona enseñó.
 export function sumar(d,r,reglas){const x=d.ia;if(!x||d.cod||x.confianza==='baja'||enseñado(reglas,d.texto||'',d.archivo||'',d.ctx||''))return r;const o={...r},cambia=x.tipo!=='otro'&&x.tipo!==r.tipo;if(cambia){o.tipo=x.tipo;o.titulo='';o.fecha=x.desde;o.hasta=x.hasta}
  if(!['menor','factura','pago','pasaporte','dni'].includes(o.tipo)){o.fecha=o.fecha||x.desde;o.hasta=o.hasta||(x.hasta>o.fecha?x.hasta:'')}
- if(['hotel','traslado','auto','entrada','factura','pago'].includes(o.tipo))o.de='';else if(x.viajeros.length===1&&(cambia||!o.de||!r.seguro))o.de=x.viajeros[0];o.titulo=o.titulo||x.titulo;if(x.confianza==='alta'&&o.tipo!=='otro')o.seguro=true;return o}
+ if(['hotel','traslado','auto','estacionamiento','entrada','factura','pago'].includes(o.tipo))o.de='';else if(x.viajeros.length===1&&(cambia||!o.de||!r.seguro))o.de=x.viajeros[0];o.titulo=o.titulo||x.titulo;if(x.confianza==='alta'&&o.tipo!=='otro')o.seguro=true;return o}
 export const esPregunta=q=>/[¿?]/.test(q)||/^(cuant|como|cuando|donde|puedo|que (?!me falta)|hay que|tengo que|quien|a que hora|por que|se puede)/.test(norm(q).trim());

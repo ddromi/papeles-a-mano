@@ -13,7 +13,12 @@ const cruza=(a,b)=>{for(const x of a)if(b.has(x))return true;return false};
 // El final de una captura se repite al principio de la siguiente
 const sigue=(a,b)=>{let n=0;for(const x of a.fin)if(b.ini.includes(x))n++;return n>=2};
 const imagen=d=>!d.orig&&!d.mail;
-function parte(a,b,reglas){if((a.tipo==='pago')!==(b.tipo==='pago')){const[p,d]=a.tipo==='pago'?[a,b]:[b,a];return['hotel','traslado','vuelo','auto','entrada','seguro'].includes(d.tipo)&&deReserva(p,d)}if(a.tipo==='pago')return false;const A=datos(a),B=datos(b),otro=a.tipo==='otro'||b.tipo==='otro',mismo=a.tipo===b.tipo;
+const EST=/estacionamiento|\bparking\b|\bcochera\b|aeropuertos argentina/;
+// Todo lo del estacionamiento del viaje es un solo papel, con partes: código, reserva, factura
+function estaciona(a,b){const[e,x]=a.tipo==='estacionamiento'?[a,b]:[b,a];if(e.fecha&&x.fecha&&dias(e.fecha,x.fecha)>45)return false;return x.tipo==='estacionamiento'||['factura','pago','otro'].includes(x.tipo)&&(EST.test(norm(x.texto))||cruza(datos(e).cod,datos(x).cod))}
+export const seccion=d=>['factura','pago'].includes(d.tipo)?'Factura y pago':d.cod?.tipo==='estacionamiento'?'Código QR para salir':d.tipo==='estacionamiento'?'Reserva':'Otras partes';
+const SEC=['Código QR para salir','Reserva','Factura y pago','Otras partes'],orden=g=>g.some(d=>d.tipo==='estacionamiento')?d=>SEC.indexOf(seccion(d)):()=>0;
+function parte(a,b,reglas){if(a.tipo==='estacionamiento'||b.tipo==='estacionamiento')return estaciona(a,b);if((a.tipo==='pago')!==(b.tipo==='pago')){const[p,d]=a.tipo==='pago'?[a,b]:[b,a];return['hotel','traslado','vuelo','auto','entrada','seguro'].includes(d.tipo)&&deReserva(p,d)}if(a.tipo==='pago')return false;const A=datos(a),B=datos(b),otro=a.tipo==='otro'||b.tipo==='otro',mismo=a.tipo===b.tipo;
  if(!mismo&&!otro||a.de&&b.de&&a.de!==b.de)return false;
  if(a.fecha&&b.fecha&&dias(a.fecha,b.fecha)>45)return false;
  if(imagen(a)&&imagen(b)&&!(a.cod&&b.cod)&&sigue(A,B)!==sigue(B,A))return true;
@@ -27,6 +32,6 @@ const ULT=d=>['otro','pago'].includes(d.tipo)?1:0;
 export function agrupar(docs,reglas=[]){const L=docs.filter(d=>!d.foto),p=L.map((_,i)=>i),raiz=i=>p[i]===i?i:p[i]=raiz(p[i]);
  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.g||b.g?a.g===b.g:!a.sep&&!b.sep&&!a.ej&&!b.ej&&parte(a,b,reglas))p[raiz(j)]=raiz(i)}
  const m=new Map;L.forEach((d,i)=>{const r=raiz(i);m.has(r)?m.get(r).push(d):m.set(r,[d])});
- return[...m.values()].map(g=>g.length<2?g:g.sort((a,b)=>ULT(a)-ULT(b)||(a.fecha||'9').localeCompare(b.fecha||'9')||sigue(datos(b),datos(a))-sigue(datos(a),datos(b))||(a.archivo||'').localeCompare(b.archivo||'',undefined,{numeric:true})))}
+ return[...m.values()].map(g=>g.length<2?g:g.sort((a,b)=>orden(g)(a)-orden(g)(b)||ULT(a)-ULT(b)||(a.fecha||'9').localeCompare(b.fecha||'9')||sigue(datos(b),datos(a))-sigue(datos(a),datos(b))||(a.archivo||'').localeCompare(b.archivo||'',undefined,{numeric:true})))}
 export const fechasDe=g=>[...new Set(g.flatMap(d=>[d.fecha,...(d.fechas||[])]).filter(Boolean))].sort();
-export function tituloDe(g){const d=g[0];if(d.titulo&&(g.length<2||d.tipo!=='traslado'))return d.titulo;if(d.tipo==='traslado'&&(fechasDe(g).length>1||g.some(x=>/ida y vuelta|round.?trip/.test(norm(x.texto)))))return'Traslado, ida y vuelta';return''}
+export function tituloDe(g){const d=g[0];if(g.length>1&&g.some(x=>x.tipo==='estacionamiento'))return'Estacionamiento';if(d.titulo&&(g.length<2||d.tipo!=='traslado'))return d.titulo;if(d.tipo==='traslado'&&(fechasDe(g).length>1||g.some(x=>/ida y vuelta|round.?trip/.test(norm(x.texto)))))return'Traslado, ida y vuelta';return''}
