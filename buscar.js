@@ -1,4 +1,5 @@
 // Buscador y reconocimiento locales: funciones puras, sin red.
+import{leerPago}from'./reservas.js';
 export const TIPOS={
  embarque:{n:'Tarjeta de embarque',q:['embarque','boarding','boleto','abordar','abordaje','puerta','gate'],d:[/tarjeta de embarque/,/boarding\s?pass/,/hora de embarque|boarding time/,/\bgate\b|\bpuerta\b/]},
  vuelo:{n:'Pasaje o reserva de vuelo',q:['vuelo','pasaje','aereo','eticket','ticket','avion','aerolinea'],d:[/e-?ticket|billete electronico|itinerario/,/\bvuelo\b|\bflight\b/,/aerol[i]neas|airlines/]},
@@ -11,7 +12,8 @@ export const TIPOS={
  menor:{n:'Partida o autorización de menor',q:['partida','nacimiento','autorizacion','menor','permiso'],d:[/partida de nacimiento|acta de nacimiento/,/autorizacion de viaje|menor(es)? de edad/]},
  visa:{n:'Visa, E-Ticket o permiso de ingreso',q:['visa','esta','eta','visado','eticket','migracion','formulario'],d:[/\bvisa(do)?\b/,/travel authorization/]},
  entrada:{n:'Entrada',q:['entrada','museo','excursion','show','recital','parque'],d:[/entrada general|admission|admit one/,/excursion|museo|\btour\b/]},
- factura:{n:'Factura o comprobante',q:['factura','recibo','comprobante','pago'],d:[/\bfactura\b|invoice/,/recibo|comprobante de pago/]},
+ pago:{n:'Comprobante de pago',q:['pago','pagado','comprobante','transferencia','cobro'],d:[/transaccion|comprobante de pago/]},
+ factura:{n:'Factura',q:['factura','recibo'],d:[/\bfactura\b|invoice/,/recibo|comprobante de pago/]},
  otro:{n:'Otro papel',q:[],d:[]}};
 export const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 export const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -36,6 +38,8 @@ const COMPARTE=['hotel','traslado','auto','entrada','vuelo'],lindoN=s=>s.toLower
 const ruido=/\b(MR|MRS|MS|MSTR|MISS|SR|SRA|ADT|CHD|INF)\b/g;
 function nombreEn(texto){const U=texto.toUpperCase();
  const z=U.replace(/ /g,'').match(/P[<A-Z][A-Z]{3}([A-Z<]+?)<<([A-Z]+(?:<[A-Z]+)*)/);if(z)return lindoN([z[2],z[1]].map(s=>s.replace(/</g,' ').trim()).join(' '));
+ const MA='[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]{2,44}',rot='N[°ºo]\\.? ?(?:ASSIST CARD|Assist Card|VOUCHER|Voucher|P[OÓ]LIZA|P[oó]liza)',li=[...new Set([...texto.matchAll(new RegExp('\\n\\s*('+MA+'?) *\\n\\s*'+rot,'g'))].map(m=>m[1].trim()))].sort((a,b)=>b.length-a.length);
+ if(li.length>1)return lindoN(li[0]);if(li.length){const v=texto.match(new RegExp('\\n\\s*('+MA+'?) *\\n\\s*'+li[0]+' *\\n\\s*'+rot));if(v||li[0].includes(' '))return lindoN(((v?v[1].trim()+' ':'')+li[0]).replace(/\s+/g,' '))}
  const b=U.match(/\b([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\/([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\b/);if(b&&!/^(FEB|JAN|ENE|ABR|APR|DIC|DEC|AGO|AUG|SEX|FECHA|DATE|NAME|NOMBRE|GATE|PUERTA)$/.test(b[1])&&!/^(NOMBRE|NAME|DATE|FECHA|GATE)/.test(b[2]))return lindoN((b[2].replace(ruido,'')+' '+b[1]).replace(/\s+/g,' ').trim());
  const n=U.match(/(?:PASAJERO|PASSENGER|TITULAR|ASEGURADO|BENEFICIARIO)(?: NAME)?\s*:\s*([A-ZÁÉÍÓÚÑ']{2,}(?:[ \t]+[A-ZÁÉÍÓÚÑ']{2,}){1,3})/);if(n)return lindoN(n[1].replace(ruido,'').replace(/\b(VUELO|FECHA|DNI|DOCUMENTO|POLIZA|PÓLIZA|ASIENTO).*$/,'').replace(/\s+/g,' ').trim());return''}
 // Pistas con peso: [expresión, puntos]. Gana el tipo que más suma, no el primero que aparece.
@@ -45,7 +49,8 @@ const PISTAS={
  hotel:[[/check.?in[\s\S]*check.?out/,4],[/\bin ?:[\s\S]*\bout ?:/,3],[/(entrada|llegada|ingreso|arrival) ?:[\s\S]*(salida|egreso|departure) ?:/,3],[/\b\d+ (noches?|nights?)\b/,2.5],[/habitacion|\brooms?\b|\bsuite\b|\bdbl\b/,2],[/regimen|all.inclusive|todo incluido|desayuno|breakfast|media pension/,2],[/huesped|\bguests?\b/,2],[/\b(hotel|resort|hostel|apart|alojamiento|airbnb|booking)\b/,1.5]],
  traslado:[[/\btran(?:se|ke)[kc]?s?ur\b/,9],[/\b(omnibus|minibus|micro|bus|combi|van|remis|taxi|coche)\b/,2],[/transporte (de pasajeros|terrestre|privado|turistico)|punto de encuentro|lugar de (recogida|encuentro)|meeting point/,2.5],[/\b(traslados?|transfers?|shuttle)\b/,3],[/(servicio|voucher|reserva) (de )?(traslado|transfer)|traslado (regular|privado|de llegada|de salida|in|out)/,3],[/\b(airport transfer|meet and greet|sprinter|vehicle type)\b/,3],[/pick.?up|recogida|\bbuscamos\b|chofer|\bdriver\b/,2],[/aeropuerto[^.\n]{0,25}hotel|hotel[^.\n]{0,25}aeropuerto/,2]],
  seguro:[[/asistencia al viajero|travel (assistance|insurance)|certificado de cobertura|seguro de viajero|voucher de asistencia/,5],[/cobertura|coverage/,2],[/\bpoliza|\bpolicy\b/,2],[/beneficiari|asegurad|insured/,2],[/vigencia|validity/,1.5],[/(asistencia|gastos) medic|medical/,2],[/emergencia|emergency/,1],[/assist ?card|universal assistance|coris|travel ace|assist.?med|\baxa\b|allianz/,2]],
- factura:[[/factura [abcem]\b|\binvoice\b/,6],[/\brecibo\b|\breceipt\b|comprobante de pago/,5],[/\bcuit\b/,1],[/\biva\b|subtotal/,2],[/\bcae\b/,2]],
+ pago:[[/(transaccion|pago|cargo|payment)[\s\S]{0,220}\b(aprobad|declinad|rechazad|denegad|acreditad|approved|declined)/,7],[/comprobante de (pago|transferencia|operacion)|payment receipt|pago (confirmado|recibido|exitoso)/,6],[/numero de aprobacion|codigo de autorizacion|authorization code/,3],[/tarjeta terminada en|\*{4} ?\d{4}/,1.5]],
+ factura:[[/factura [abcem]\b|\binvoice\b/,6],[/\brecibo\b|\breceipt\b/,5],[/\bcuit\b/,1],[/\biva\b|subtotal/,2],[/\bcae\b/,2]],
  menor:[[/(acta|partida|certificado) de nacimiento|birth certificate/,7],[/registro civil/,2],[/inscribe el nacimiento|\bnacio\b[\s\S]{0,200}\bhij[oa]\b/,3],[/libreta (civil )?de familia/,7],[/\b(progenitor|madre|padre)\b[\s\S]*\b(acta|tomo|folio)\b|\b(acta|tomo|folio)\b[\s\S]*\b(progenitor|madre|padre)\b/,3],[/autoriz\w+[^.]{0,60}(salir|viaj)/,5],[/menor(es)? de edad|hij[oa] menor/,2]],
  pasaporte:[[/p<[a-z]{3}[a-z<]{5}/,7],[/pasaporte|passport/,3],[/surname|given names/,1.5],[/autoridad|authority|expiry/,1]],
  dni:[[/documento nacional de identidad|registro nacional de las personas/,6],[/cedula de identidad/,6],[/ejemplar|tramite/,1.5],[/apellido|surname/,1],[/mercosur/,1],[/fecha de vencimiento|date of expiry/,1]],
@@ -80,6 +85,7 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
  const w=norm(archivo+' '+ctx).split(/[^a-z]+/);for(const[k,v]of Object.entries(TIPOS))if(v.q.some(q=>q.length>3&&w.includes(q)))pt[k]=(pt[k]||0)+2;
  if(/^[\s\S]{0,60}\b(hotel|resort)\b/.test(t))pt.hotel+=1.5;if(pt.dni>=6)pt.pasaporte-=2;
  const nada=!AEREO.test(t);if(nada&&pt.traslado>=3)pt.vuelo=Math.min(pt.vuelo,pt.traslado-2);if(nada&&pt.traslado>=5)pt.embarque=Math.min(pt.embarque,pt.traslado-2);
+ if(pt.pago>=6)for(const k of['hotel','traslado','vuelo','auto'])if(pt[k]<8)pt[k]=Math.min(pt[k],pt.pago-3);
  let[[tipo,mejor],[,otro]]=Object.entries(pt).sort((a,b)=>b[1]-a[1]),seguro=mejor>=4&&mejor-otro>=1.5;if(mejor<1.5)tipo='otro';if(tipo==='vuelo'&&nada)seguro=false;const reg=enseñado([...reglas,...FABRICA],texto,archivo,ctx);if(cod){tipo=cod.tipo;seguro=true}else if(reg){tipo=reg.tipo;seguro=true}
  const todo=(cod?cod.nombre+' \n ':'')+texto,id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;
  let con=gente.map(g=>[g,donde(cod?cod.nombre:todo,g,lejos)]).filter(x=>x[1]>=0);if(!con.length&&cod)con=gente.map(g=>[g,donde(texto,g,lejos)]).filter(x=>x[1]>=0);
@@ -90,13 +96,15 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
   const hijos=con.filter(x=>!pad.has(x[0]));if(!q&&hijos.length===1&&(pad.size||con.length===1&&!menores.length))q=hijos[0][0];
   if(!q)for(const z of T.matchAll(/nacimiento de(?! la)|inscri\w+ (?:a|el nacimiento)|inscript[oa]\b|\bhij[oa]\b(?! de)|\bmenor\b|nombres?[^:\n]{0,20}:/g)){const c=hijos.map(x=>[x[0],donde(T.slice(z.index,z.index+110),x[0])]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];if(c){q=c[0];break}}
   if(!q)q=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(q)de=q;else if(con.length>1||con.length===1&&menores.length&&!menores.includes(con[0][0])){de='';seguro=false}}
- if(!con.length&&!viaje)de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura'].includes(tipo))de='';
+ const suyo=!viaje&&!cod&&tipo!=='menor'?nombreEn(texto):'';if(suyo&&con.length&&!con.some(x=>donde(suyo,x[0])>=0))de=suyo;
+ if(!con.length&&!viaje)de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura','pago'].includes(tipo))de='';
  const f=fechas(texto,hoy),h=iso(hoy),fut=f.filter(d=>d>=h),r={tipo,de,fecha:'',hasta:'',vence:'',nac:'',fechas:[],varios:con.length>1,titulo:cod?.titulo||''};
  if(id||tipo==='visa'){const z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/);if(z){r.nac=y6(z[1],1,hoy);r.vence=y6(z[2],0,hoy)}else{r.vence=f.at(-1)>h?f.at(-1):'';if(id&&f.length>1&&f[0]<h)r.nac=f[0]}if(cod?.nac)r.nac=cod.nac}
- else if(!['menor','factura'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque','traslado'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
+ else if(!['menor','factura','pago'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque','traslado'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
+ if(tipo==='pago'){const x=leerPago(texto),q=x.donde?', '+x.donde:'';r.titulo=x.no?'Pago rechazado'+q:x.si?'Pago aprobado'+q:''}
  if(tipo==='menor'){r.titulo=/autoriz\w+[^.]{0,60}(salir|viaj)/.test(t)&&pt.menor<9?'Autorización de viaje':/libreta (civil )?de familia/.test(t)?'Libreta de familia':/nacimiento|birth/.test(t)||/nacimiento/.test(norm(archivo+ctx))?'Partida de nacimiento':'';const z=norm(texto).search(/fecha de nacimiento|\bnacio\b|nacid[oa] el/);if(z>=0)r.nac=fechas(texto.slice(z,z+140),hoy).find(x=>x<h)||''}
  // Solo fechas pasadas: es de otro viaje, se guarda con su fecha
- if(!r.fecha&&!id&&!['menor','factura','otro'].includes(tipo)&&f.length&&!fut.length&&f.at(-1)<iso(mas(hoy,-2)))r.fecha=f.at(-1);if(tipo==='visa'&&!r.fecha)r.fecha=fut[0]||'';
+ if(!r.fecha&&!id&&!['menor','factura','pago','otro'].includes(tipo)&&f.length&&!fut.length&&f.at(-1)<iso(mas(hoy,-2)))r.fecha=f.at(-1);if(tipo==='visa'&&!r.fecha)r.fecha=fut[0]||'';
  r.letras=t.replace(/[^a-z0-9]/g,'').length;r.puntos=mejor;r.seguro=seguro&&tipo!=='otro'&&!(PERSONAL.includes(tipo)&&!de);return r}
 const igual=(a,b)=>{if(a===b||a===b+'s'||a===b+'es')return true;const m=Math.min(a.length,b.length);return a[0]===b[0]&&m>=5&&lev(a,b)<=(Math.max(a.length,b.length)>=7?2:1)};
 const NADA=new Set('el la los las un una de del al a en para por que y o con me mi mis lo le se es esta este estoy traeme trae traer mostrame mostra mostrar dame pasame necesito quiero busca buscame buscar ver abrir abri donde papel papeles cosa tarjeta check in checkin hoy manana pasado proximo proxima siguiente ahora ya viaje favor piden pide pidieron tengo'.split(' '));
