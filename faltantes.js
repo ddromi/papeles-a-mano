@@ -1,12 +1,16 @@
 // Compara lo guardado con el viaje que confirmó la persona. Funciones puras, sin red.
 // No afirma requisitos migratorios: solo marca huecos y manda a la fuente oficial.
-import{iso,mas,nombra,norm,persona}from'./buscar.js';
+import{iso,mas,mrz,nombra,norm,persona}from'./buscar.js';
 import{cuantos,leerPago,deReserva,empresa,tramos,destino}from'./reservas.js';
 const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
 export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
 export function proponer(docs,yo){let g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(persona);const pal=s=>norm(s).split(/\s+/);g=g.filter(x=>!g.some(y=>y!==x&&pal(y).length>pal(x).length&&pal(x).every(w=>pal(y).includes(w))));const jefe=g.find(x=>pal(yo).every(w=>pal(x).includes(w)))||yo||g[0]||'';g.sort((a,b)=>(b===jefe)-(a===jefe));const v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
  const dd=docs.filter(d=>!d.foto),x=destino(dd),mes=t[0]?F(t[0]).toLocaleDateString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' '):'',men=g.filter(p=>dd.some(d=>d.de===p&&d.nac&&['pasaporte','dni','menor'].includes(d.tipo)&&t[0]&&F(d.nac).setFullYear(F(d.nac).getFullYear()+18)>+F(t[0])));
  return{nombre:x?x+(mes?', '+mes:''):'',anfitrion:jefe,menores:men,aparte:{},viajeros:g,ida:t[0]||'',vuelta:t.length>1?t.at(-1):'',avion:true,exterior:true,hotel:true,seguro:true,ignorar:[]}}
+// En un pasaje el nombre puede venir recortado: también vale el número del pasaporte guardado
+const nums=new WeakMap,numero=d=>{if(!nums.has(d))nums.set(d,mrz(d.texto,new Date)?.num||'');return nums.get(d)};
+export const figura=(d,p,docs)=>nombra(d.texto,p)||docs.some(x=>x.tipo==='pasaporte'&&x.de===p&&x!==d&&numero(x).length>6&&(d.texto||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').split(' ').includes(numero(x)));
+const reserva=d=>[...norm(d.texto).matchAll(/(?:reserva|localizador|pnr|booking(?: code)?)\W{0,30}([a-z0-9]{6})\b/g)].map(m=>m[1]);
 // Papeles con fecha anterior al viaje son de otro viaje y no cuentan
 const SIEMPRE=['pasaporte','dni','menor','otro','pago'];
 export const delViaje=(d,v)=>{if(!v.ida||SIEMPRE.includes(d.tipo))return true;const x=[d.fecha,d.hasta,...(d.fechas||[])].filter(Boolean);return!x.length||x.some(z=>z>=sig(v.ida,-3))};
@@ -19,16 +23,18 @@ const van=(v,k)=>v.viajeros.filter(p=>!aparte(v,p,k));
 // Una reserva sin nombres alcanza a todos los de esa compra cuando la cantidad coincide justo
 export const cubre=(d,v)=>d.tipo==='vuelo'&&cuantos(d)>1&&cuantos(d)===van(v,'vuelo').length&&!van(v,'vuelo').some((p,i,l)=>nombra(d.texto,p)&&l.filter(q=>nombra(d.texto,q)).length>1);
 // Carpeta de cada viajero. El anfitrión suma lo común y las tarjetas de embarque de todos.
-export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>nombra(d.texto,x)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&nombra(d.texto,p)||cubre(d,v)&&!aparte(v,p,'vuelo'))),host=p===v.anfitrion;
+export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>figura(d,x,docs)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),host=p===v.anfitrion;
  return{propios,comun:host?docs.filter(es):[],embarques:host?docs.filter(d=>d.tipo==='embarque'&&!es(d)&&!propios.includes(d)):[]}}
 export const deQuien=(x,p)=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor');
 export function faltantes(todos,v,hoy){
  if(!v)return[];const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
- const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||nombra(d.texto,p)||cubre(d,v)&&!aparte(v,p,'vuelo'))),sinNombre=ts=>docs.some(d=>ts.includes(d.tipo)&&!d.de&&!v.viajeros.some(p=>nombra(d.texto,p)));
+ const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),dice=d=>v.viajeros.filter(p=>d.de===p||figura(d,p,docs)),
+  // La misma reserva sin nombres no cuenta si otro papel ya dice quiénes van en ella
+  sabida=d=>d.tipo==='vuelo'&&dice(d).length<2&&docs.some(x=>x!==d&&x.tipo==='vuelo'&&dice(x).length>1&&reserva(x).some(c=>reserva(d).includes(c))),sinNombre=ts=>docs.some(d=>ts.includes(d.tipo)&&!dice(d).length&&!sabida(d)),nombrado=docs.some(d=>d.tipo==='vuelo'&&dice(d).length);
  const cerca=(d,f)=>[d.fecha,...(d.fechas||[])].some(x=>x&&x>=sig(f,-1)&&x<=sig(f,1));
  const T=tramos(docs),vg=van(v,'vuelo'),
  // Reserva para varios que no dice los nombres y no alcanza para todos: una sola pregunta, no un reclamo por persona
-  corta=docs.some(d=>d.tipo==='vuelo'&&cuantos(d)>1&&cuantos(d)<vg.length&&vg.filter(p=>nombra(d.texto,p)).length<2);
+  corta=docs.some(d=>d.tipo==='vuelo'&&cuantos(d)>1&&cuantos(d)<vg.length&&dice(d).length<2&&!sabida(d));
  for(const p of v.viajeros){const AP=k=>aparte(v,p,k);if(!AP('papeles')){
   const id=docs.filter(d=>['pasaporte','dni'].includes(d.tipo)&&d.de===p),pas=id.filter(d=>d.tipo==='pasaporte');
   if(!id.length)add('id|'+p,`${p}: falta el documento de identidad`);
@@ -39,7 +45,7 @@ export function faltantes(todos,v,hoy){
   else if(id.length&&!ven)add('venc|'+p,`${p}: no pude leer cuándo vence su documento. Completalo`,'revisar');
   const nac=id.map(d=>d.nac).find(Boolean);if(v.exterior&&(v.menores?.includes(p)||nac&&v.ida)){const m=nac?F(nac):null;m?.setFullYear(m.getFullYear()+18);if(v.menores?.includes(p)||v.ida<iso(m)){if(!de(p,['menor']).length)add('menor|'+p,`${p} es menor: falta la partida, la libreta de familia u otra prueba del vínculo`)}}}
   if(v.avion&&!AP('vuelo')){const a=de(p,['vuelo','embarque']),s=sinNombre(['vuelo','embarque']);
-   if(!a.length&&corta){}else if(!a.length)add('vuelo|'+p,s?`${p}: no lo encontré en ningún pasaje, y hay uno sin nombre`:`${p}: falta el pasaje`,s?'revisar':'falta');
+   if(!a.length&&corta){}else if(!a.length)add('vuelo|'+p,s?`${p}: no lo encontré en ningún pasaje, y hay uno sin nombre`:nombrado?`${p}: no figura en el pasaje que guardaste. Si va en otra reserva, importala`:`${p}: falta el pasaje`,s?'revisar':'falta');
    else for(const[c,f]of[['ida',v.ida],['vuelta',v.vuelta]])if(f&&!a.some(d=>cerca(d,f)))add(c+'|'+p,`${p}: no encontré el pasaje de ${c}, cerca del ${lindo(f)}`);
    const en=[...new Set(a.flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]))].filter(f=>f&&f>=iso(hoy)&&f<=sig(iso(hoy),2)&&a.some(d=>d.tipo==='vuelo'&&(d.fecha===f||d.fechas?.includes(f))));
    for(const f of en)if(!a.some(d=>d.tipo==='embarque'&&(d.fecha===f||d.fechas?.includes(f)))){const ya=f<=sig(iso(hoy),1);add('emb|'+p+f,`${p}: vuela el ${lindo(f)}. ${ya?'Falta':'Ya puede estar abierto el check-in: falta'} la tarjeta de embarque`,ya?'falta':'revisar')}}
@@ -50,7 +56,8 @@ export function faltantes(todos,v,hoy){
  // Cantidad de personas de cada reserva contra las que van en esa compra
  const cont=(tipo,k,n)=>{const m=new Map;for(const d of docs.filter(d=>d.tipo===tipo)){const c=cuantos(d);if(!c)continue;const q=tipo==='vuelo'?(norm(d.texto).match(/(?:reserva|localizador|pnr|booking(?: code)?)\W{0,8}([a-z0-9]{6})\b/)||[])[1]||'':'';m.set(q,Math.max(m.get(q)||0,c))}if(!m.size)return;const hay=[...m.values()].reduce((a,b)=>a+b,0),son=van(v,k).length;
   if(hay<son)add(`cant|${tipo}|${hay}-${son}`,`${n} es para ${hay} y en el viaje van ${son} con esa compra. Si alguien lo compró aparte, marcalo en “Editar viaje”`,tipo==='vuelo'?'falta':'revisar');else if(hay>son)add(`cant|${tipo}|${hay}-${son}`,`${n} es para ${hay} y cargaste ${son}. ¿Viaja alguien más? Podés sumarlo al viaje`,'revisar')};
- if(v.avion)cont('vuelo','vuelo','La reserva de vuelo');if(v.hotel)cont('hotel','hotel','El hotel');cont('traslado','traslado','El traslado');
+ if(docs.some(d=>['vuelo','embarque'].includes(d.tipo)&&/\blima\b|\blim\b/.test(norm(d.texto)))&&!/\blima\b|\bperu\b/.test(norm(v.nombre)))add('tuua','La escala en Lima tiene una tasa de conexión que suele no estar en el pasaje','revisar');
+ if(v.avion&&!r.some(x=>x.k.startsWith('vuelo|')))cont('vuelo','vuelo','La reserva de vuelo');if(v.hotel)cont('hotel','hotel','El hotel');cont('traslado','traslado','El traslado');
  // Hotel y traslado contra las fechas de los vuelos
  if(T){const h=docs.filter(d=>d.tipo==='hotel'&&d.fecha&&d.hasta);if(h.length){const a=h.map(d=>d.fecha).sort()[0],z=h.map(d=>d.hasta).sort().at(-1);if(a!==T.llega&&a!==sig(T.llega,1))add('hv|'+a+T.llega,`El hotel empieza el ${lindo(a)} y el vuelo de ida es el ${lindo(T.llega)}`,'revisar');if(z!==T.vuelve&&z!==sig(T.vuelve,-1))add('hv|'+z+T.vuelve,`El hotel termina el ${lindo(z)} y el vuelo de vuelta es el ${lindo(T.vuelve)}`,'revisar')}
   for(const d of docs.filter(d=>d.tipo==='traslado')){const x=[d.fecha,...(d.fechas||[])].filter(Boolean);if(x.length&&!x.some(y=>[T.llega,sig(T.llega,1),T.vuelve,sig(T.vuelve,-1)].includes(y)))add('tv|'+x[0],`El traslado es el ${lindo(x[0])} y ese día no llegás ni salís`,'revisar')}}

@@ -75,7 +75,9 @@ export function apodo(s,gente){const w=norm(s).split(/[^a-zñ]+/).filter(x=>x.le
  const r=new Set;for(const x of w){const m=gente.filter(g=>toks(g).some(n=>n.length>x.length&&n.startsWith(x)));if(m.length===1)r.add(m[0])}return r.size===1?[...r][0]:''}
 // Datos de la zona de lectura del pasaporte. Solo devuelve lo que pasa su dígito de control
 const cd=s=>[...s].reduce((n,c,i)=>n+(c==='<'?0:/\d/.test(c)?+c:c.charCodeAt()-55)*[7,3,1][i%3],0)%10;
-export function mrz(texto,hoy){for(const m of(texto||'').toUpperCase().replace(/[^A-Z0-9<]/g,'').matchAll(/(?=([A-Z0-9<]{9})([\dO])([A-Z0]{3})([\dO]{6})([\dO])([MFX<])([\dO]{6})([\dO]))/g)){for(const i of[2,4,5,7,8])m[i]=m[i].replace(/O/g,'0');m[3]=m[3].replace(/0/g,'O');if(cd(m[1])!==+m[2]||cd(m[4])!==+m[5]||cd(m[7])!==+m[8])continue;return{num:m[1].replace(/</g,''),pais:m[3],nac:y6(m[4],1,hoy),sexo:{M:'Masculino',F:'Femenino'}[m[6]]||'',vence:y6(m[7],0,hoy)}}return null}
+export function mrz(texto,hoy){for(const m of(texto||'').toUpperCase().replace(/[^A-Z0-9<]/g,'').matchAll(/(?=([A-Z0-9<]{9})([\dO])([A-Z0]{3})([\dO]{6})([\dO])([MFX<])([\dO]{6})([\dO]))/g)){for(const i of[2,4,5,7,8])m[i]=m[i].replace(/O/g,'0');m[3]=m[3].replace(/0/g,'O');
+ // La O y el cero se confunden: el pasaporte argentino es de 3 letras y 6 números; en los demás decide el dígito de control
+ const N=m[1],num=(m[3]==='ARG'&&/^[A-Z]{3}[\dOIQD]{6}$/.test(N)?[N.slice(0,3)+N.slice(3).replace(/[OQD]/g,'0').replace(/I/g,'1')]:[N,N.replace(/O/g,'0')]).find(x=>cd(x)===+m[2]);if(!num||cd(m[4])!==+m[5]||cd(m[7])!==+m[8])continue;return{num:num.replace(/</g,''),pais:m[3],nac:y6(m[4],1,hoy),sexo:{M:'Masculino',F:'Femenino'}[m[6]]||'',vence:y6(m[7],0,hoy)}}return null}
 const y6=(s,nac,hoy)=>{const a=+s.slice(0,2),x=`${nac&&2000+a>hoy.getFullYear()?1900+a:2000+a}-${s.slice(2,4)}-${s.slice(4)}`;return isNaN(new Date(x+'T12:00'))?'':x};
 const PERSONAL=['pasaporte','dni','embarque','menor','visa'];
 // Prueba de que es un pasaje de avión y no un papel que solo nombra el vuelo
@@ -96,13 +98,14 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
  const t=arreglar(norm(texto)),pt=puntuar(t),pa=puntuar(norm(archivo).replace(/[_\-.()]/g,' ').replace(/boardingpass/,'boarding pass')),pc=puntuar(norm(ctx));
  for(const k in pt)pt[k]+=Math.min(4,pa[k])*.8+Math.min(5,pc[k])*.7;
  const w=norm(archivo+' '+ctx).split(/[^a-z]+/);for(const[k,v]of Object.entries(TIPOS))if(v.q.some(q=>q.length>3&&w.includes(q)))pt[k]=(pt[k]||0)+2;
- if(/^[\s\S]{0,60}\b(hotel|resort)\b/.test(t))pt.hotel+=1.5;if(pt.dni>=6)pt.pasaporte-=2;
+ if(/^[\s\S]{0,60}\b(hotel|resort)\b/.test(t))pt.hotel+=1.5;// El pasaporte argentino también nombra al Registro de las Personas y trae el número de DNI: su encabezado o su línea codificada deciden
+ if(/pasaporte\W{0,4}passport|pasaporte\s+argentino|en nombre del gobierno|carece de validez/.test(t)||/p<[a-z]{3}[a-z<]+<</.test(t.replace(/\s/g,''))){pt.dni=0;pt.pasaporte+=4}else if(pt.dni>=6)pt.pasaporte-=2;
  const nada=!AEREO.test(t);if(nada&&pt.traslado>=3)pt.vuelo=Math.min(pt.vuelo,pt.traslado-2);if(nada&&pt.traslado>=5)pt.embarque=Math.min(pt.embarque,pt.traslado-2);
  if(pt.pago>=6)for(const k of['hotel','traslado','vuelo','auto','estacionamiento'])if(pt[k]<8)pt[k]=Math.min(pt[k],pt.pago-3);
  // Un mail que invita a hacer el check-in, o una reserva, nombra la tarjeta de embarque pero no lo es
  if(!cod&&pt.embarque>=pt.vuelo&&(INVITA.test(t)||!/\b\d{1,2} ?[a-l]\b/.test(t)&&/codigo de reserva|numero de orden|itinerario|e-?ticket/.test(t)&&!/hora de embarque|boarding time|\b(puerta|gate)\b/.test(t))){pt.vuelo=Math.max(pt.vuelo,pt.embarque);pt.embarque=Math.min(pt.embarque,pt.vuelo-3)}
  let[[tipo,mejor],[,otro]]=Object.entries(pt).sort((a,b)=>b[1]-a[1]),seguro=mejor>=4&&mejor-otro>=1.5;if(mejor<1.5)tipo='otro';if(tipo==='vuelo'&&nada)seguro=false;const reg=enseñado([...reglas,...FABRICA],texto,archivo,ctx);if(cod){tipo=cod.tipo;seguro=true}else if(reg){tipo=reg.tipo;seguro=true}
- const todo=(cod?cod.nombre+' \n ':'')+texto,id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;
+ const todo=(cod?cod.nombre+' \n ':'')+texto.replace(/\bP[<A-Z][A-Z]{3}(?=[A-Z<]*[A-Z]<<[A-Z])/g,'$& '),id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;
  let con=gente.map(g=>[g,donde(cod?cod.nombre:todo,g,lejos)]).filter(x=>x[1]>=0);if(!con.length&&cod)con=gente.map(g=>[g,donde(texto,g,lejos)]).filter(x=>x[1]>=0);
  if(!con.length)con=gente.map(g=>[g,donde(archivo,g)]).filter(x=>x[1]>=0);if(!con.length&&ctx)con=gente.map(g=>[g,donde(ctx,g)]).filter(x=>x[1]>=0);if(!con.length){const a=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(a)con=[[a,0]]}
  con.sort((a,b)=>a[1]-b[1]);let de=con.length===1?con[0][0]:'';
