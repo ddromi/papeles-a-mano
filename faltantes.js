@@ -1,0 +1,32 @@
+// Compara lo guardado con el viaje que confirmó la persona. Funciones puras, sin red.
+// No afirma requisitos migratorios: solo marca huecos y manda a la fuente oficial.
+import{iso,mas,nombra}from'./buscar.js';
+const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
+export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
+export function proponer(docs,yo){const g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(Boolean),v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
+ return{viajeros:g,ida:t[0]||'',vuelta:t.length>1?t.at(-1):'',avion:true,exterior:true,hotel:true,seguro:true,ignorar:[]}}
+export function faltantes(todos,v,hoy){
+ if(!v)return[];const docs=todos.filter(d=>!d.foto),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
+ const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||nombra(d.texto,p))),sinNombre=ts=>docs.some(d=>ts.includes(d.tipo)&&!d.de&&!v.viajeros.some(p=>nombra(d.texto,p)));
+ const cerca=(d,f)=>[d.fecha,...(d.fechas||[])].some(x=>x&&x>=sig(f,-1)&&x<=sig(f,1));
+ for(const p of v.viajeros){
+  const id=docs.filter(d=>['pasaporte','dni'].includes(d.tipo)&&d.de===p),pas=id.filter(d=>d.tipo==='pasaporte');
+  if(!id.length)add('id|'+p,`${p}: falta el documento de identidad`);
+  else if(v.exterior&&!pas.length)add('pas|'+p,`${p}: hay DNI pero no pasaporte. Confirmá cuál te pide el destino`,'revisar',OFICIAL);
+  const ven=(pas.length?pas:id).map(d=>d.vence).filter(Boolean).sort().at(-1),fin=v.vuelta||v.ida||iso(hoy);
+  if(ven&&ven<fin)add('ven|'+p+ven,`${p}: su documento vence el ${lindo(ven)}, antes de terminar el viaje`);
+  else if(ven&&v.exterior&&ven<sig(fin,183))add('ven6|'+p+ven,`${p}: su documento vence menos de 6 meses después del viaje. Consultá qué pide el destino`,'revisar',OFICIAL);
+  else if(id.length&&!ven)add('venc|'+p,`${p}: no pude leer cuándo vence su documento. Completalo`,'revisar');
+  const nac=id.map(d=>d.nac).find(Boolean);if(nac&&v.ida&&v.exterior){const m=F(nac);m.setFullYear(m.getFullYear()+18);if(v.ida<iso(m))add('menor|'+p,`${p} es menor de edad. Consultá qué papeles necesita para viajar`+(de(p,['menor']).length?'':'; no hay partida ni autorización guardada'),'revisar',OFICIAL)}
+  if(v.avion){const a=de(p,['vuelo','embarque']),s=sinNombre(['vuelo','embarque']);
+   if(!a.length)add('vuelo|'+p,s?`${p}: no lo encontré en ningún pasaje, y hay uno sin nombre`:`${p}: falta el pasaje`,s?'revisar':'falta');
+   else for(const[c,f]of[['ida',v.ida],['vuelta',v.vuelta]])if(f&&!a.some(d=>cerca(d,f)))add(c+'|'+p,`${p}: no encontré el pasaje de ${c}, cerca del ${lindo(f)}`);
+   const en=[...new Set(a.flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]))].filter(f=>f&&f>=iso(hoy)&&f<=sig(iso(hoy),1)&&a.some(d=>d.tipo==='vuelo'&&(d.fecha===f||d.fechas?.includes(f))));
+   for(const f of en)if(!a.some(d=>d.tipo==='embarque'&&(d.fecha===f||d.fechas?.includes(f))))add('emb|'+p+f,`${p}: vuela el ${lindo(f)} y no está la tarjeta de embarque`)}
+  if(v.seguro){const a=de(p,['seguro']),s=sinNombre(['seguro']);if(!a.length)add('seg|'+p,s?`${p}: no aparece en el seguro que guardaste. Confirmá si lo incluye`:`${p}: falta el seguro o la asistencia`,s?'revisar':'falta');
+   else{const h=a.map(d=>d.hasta).filter(Boolean).sort().at(-1);if(h&&v.vuelta&&h<v.vuelta)add('segf|'+p,`${p}: el seguro parece terminar el ${lindo(h)}, antes de la vuelta`,'revisar')}}}
+ if(v.hotel&&v.ida&&v.vuelta&&v.vuelta>v.ida){const h=docs.filter(d=>d.tipo==='hotel');if(!h.length)add('hotel','Falta el alojamiento: no hay ninguno guardado');
+  else{for(const d of h)if(!d.fecha||!d.hasta)add('hf|'+d.id,`${d.titulo||'Un alojamiento'}: completá las fechas de entrada y salida`,'revisar');
+   const abierto=h.some(d=>!d.fecha||!d.hasta),libres=[];for(let n=v.ida;n<v.vuelta;n=sig(n,1))if(!h.some(d=>d.fecha&&d.hasta&&d.fecha<=n&&n<d.hasta)&&!docs.some(d=>['vuelo','embarque'].includes(d.tipo)&&d.fecha===n&&d.hora>='18:00'))libres.push(n);
+   let i=0;while(i<libres.length){let j=i;while(libres[j+1]===sig(libres[j],1))j++;add('noche|'+libres[i]+libres[j],`Sin alojamiento: ${i===j?'noche del '+lindo(libres[i]):`noches del ${lindo(libres[i])} al ${lindo(sig(libres[j],1))}`}`+(libres[i]===v.ida?'. ¿Viajás esa noche?':''),abierto||libres[i]===v.ida&&i===j?'revisar':'falta');i=j+1}}}
+ return r.filter(x=>!v.ignorar?.includes(x.k)).sort((a,b)=>(a.nivel==='revisar')-(b.nivel==='revisar'))}
