@@ -19,3 +19,9 @@ Para instalarla en un teléfono hay que servir esta carpeta por HTTPS. No subas 
 ## Gmail (opcional)
 
 La app puede buscar mails de viaje con permiso de solo lectura. El navegador habla directo con Google: nada pasa por otro servidor y el permiso queda solo en memoria. Hace falta un ID de cliente propio de Google; los pasos están en la app, en el botón Gmail. No uses ni guardes acá el secreto de cliente.
+
+## Inteligencia artificial (opcional)
+
+Con una clave propia de Claude Console, la app interpreta condiciones y responde preguntas. Viene apagada. Se envía el texto, no las fotos, y antes se tapan nombres cargados, documentos y tarjetas reconocidos. Pasaportes, DNI y partidas quedan afuera salvo que se marque lo contrario. La clave se guarda cifrada en el aparato y no entra en la copia de seguridad.
+
+El SDK de Anthropic está en `lib/anthropic.min.js` (1.25.0, licencia Apache 2.0).
