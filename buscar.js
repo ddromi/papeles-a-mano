@@ -83,6 +83,12 @@ const plano=s=>norm(s).replace(/[^a-z0-9ñ]+/g,' ').trim();
 export const enseñado=(reglas,...ts)=>{const t=' '+ts.map(plano).join(' ')+' ';return reglas.filter(r=>plano(r.p)&&t.includes(' '+plano(r.p)+' ')).sort((a,b)=>b.p.length-a.p.length)[0]||null};
 export const FABRICA=[{p:'transekur',tipo:'traslado'},{p:'trankesur',tipo:'traslado'}];
 export const pinta=t=>Object.entries(puntuar(arreglar(norm(t)))).sort((a,b)=>b[1]-a[1])[0];
+// Vencimiento de un documento de identidad: primero la línea codificada (con dígito de control); si no, solo fechas que tengan el año escrito
+function vencDni(texto,hoy){const h=iso(hoy),r={vence:'',nac:''},z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'');
+ for(const m of z.matchAll(/(\d{6})(\d)[MFX<](\d{6})(\d)[A-Z]{3}/g))if(cd(m[1])===+m[2]&&cd(m[3])===+m[4])return{nac:y6(m[1],1,hoy),vence:y6(m[3],0,hoy)};
+ for(const m of z.matchAll(/[MFX<](\d{6})(\d)[A-Z]{3}</g))if(cd(m[1])===+m[2])r.vence=y6(m[1],0,hoy);
+ const t=norm(texto).replace(/(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z|!]?\W{0,3}[a-z]{3,4}\W{0,2}((?:19|20)\d\d)/g,'$1 $2 $3'),f=fechas(t,hoy).filter(x=>t.includes(x.slice(0,4))||t.includes(x.slice(8)+'/'+x.slice(5,7)+'/'+x.slice(2,4)));
+ if(!r.vence&&f.at(-1)>h)r.vence=f.at(-1);if(f.length>1&&f[0]<h)r.nac=f[0];return r}
 export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],viaje=false,reglas=[]}={}){
  const t=arreglar(norm(texto)),pt=puntuar(t),pa=puntuar(norm(archivo).replace(/[_\-.()]/g,' ').replace(/boardingpass/,'boarding pass')),pc=puntuar(norm(ctx));
  for(const k in pt)pt[k]+=Math.min(4,pa[k])*.8+Math.min(5,pc[k])*.7;
@@ -104,8 +110,10 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
   if(!q)q=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(q)de=q;else if(con.length>1||con.length===1&&menores.length&&!menores.includes(con[0][0])){de='';seguro=false}}
  const suyo=!varios&&!cod&&(tipo==='seguro'||!viaje&&tipo!=='menor')?nombreEn(texto):'';if(suyo&&con.length&&!con.some(x=>donde(suyo,x[0])>=0))de=suyo;
  if(!varios&&!con.length&&(!viaje||tipo==='seguro'))de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura','pago'].includes(tipo))de='';
+ // Si el nombre del archivo dice de quién es, manda eso: en el DNI o la partida de un menor también figuran los padres
+ if(!cod&&!varios&&PERSONAL.includes(tipo)&&(id||tipo==='menor')){const a=gente.filter(g=>donde(archivo,g)>=0);if(a.length===1&&(id||!menores.length||menores.includes(a[0]))){de=a[0];if(mejor>=4&&mejor-otro>=1.5)seguro=true}}
  const f=fechas(texto,hoy),h=iso(hoy),fut=f.filter(d=>d>=h),r={tipo,de,fecha:'',hasta:'',vence:'',nac:'',fechas:[],varios:con.length>1,titulo:cod?.titulo||''};
- if(id||tipo==='visa'){const z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/);if(z){r.nac=y6(z[1],1,hoy);r.vence=y6(z[2],0,hoy)}else{r.vence=f.at(-1)>h?f.at(-1):'';if(id&&f.length>1&&f[0]<h)r.nac=f[0]}if(cod?.nac)r.nac=cod.nac}
+ if(id||tipo==='visa'){const z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/);if(z){r.nac=y6(z[1],1,hoy);r.vence=y6(z[2],0,hoy)}else if(id){const d=vencDni(texto,hoy);r.vence=d.vence;r.nac=d.nac}else{r.vence=f.at(-1)>h?f.at(-1):''}if(cod?.nac)r.nac=cod.nac}
  else if(!['menor','factura','pago'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque','traslado'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
  if(tipo==='pago'){const x=leerPago(texto),q=x.donde?', '+x.donde:'';r.titulo=x.no?'Pago rechazado'+q:x.si?'Pago aprobado'+q:''}
  if(tipo==='menor'){r.titulo=/autoriz\w+[^.]{0,60}(salir|viaj)/.test(t)&&pt.menor<9?'Autorización de viaje':/libreta (civil )?de familia/.test(t)?'Libreta de familia':/nacimiento|birth/.test(t)||/nacimiento/.test(norm(archivo+ctx))?'Partida de nacimiento':'';const z=norm(texto).search(/fecha de nacimiento|\bnacio\b|nacid[oa] el/);if(z>=0)r.nac=fechas(texto.slice(z,z+140),hoy).find(x=>x<h)||''}
