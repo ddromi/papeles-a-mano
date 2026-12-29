@@ -1,10 +1,10 @@
 // Compara lo guardado con el viaje que confirmó la persona. Funciones puras, sin red.
 // No afirma requisitos migratorios: solo marca huecos y manda a la fuente oficial.
-import{iso,mas,nombra,norm}from'./buscar.js';
+import{iso,mas,nombra,norm,persona}from'./buscar.js';
 import{cuantos,leerPago,deReserva,empresa,tramos,destino}from'./reservas.js';
 const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
 export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
-export function proponer(docs,yo){let g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(Boolean);const pal=s=>norm(s).split(/\s+/);g=g.filter(x=>!g.some(y=>y!==x&&pal(y).length>pal(x).length&&pal(x).every(w=>pal(y).includes(w))));const jefe=g.find(x=>pal(yo).every(w=>pal(x).includes(w)))||yo||g[0]||'';g.sort((a,b)=>(b===jefe)-(a===jefe));const v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
+export function proponer(docs,yo){let g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(persona);const pal=s=>norm(s).split(/\s+/);g=g.filter(x=>!g.some(y=>y!==x&&pal(y).length>pal(x).length&&pal(x).every(w=>pal(y).includes(w))));const jefe=g.find(x=>pal(yo).every(w=>pal(x).includes(w)))||yo||g[0]||'';g.sort((a,b)=>(b===jefe)-(a===jefe));const v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
  const dd=docs.filter(d=>!d.foto),x=destino(dd),mes=t[0]?F(t[0]).toLocaleDateString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' '):'',men=g.filter(p=>dd.some(d=>d.de===p&&d.nac&&['pasaporte','dni','menor'].includes(d.tipo)&&t[0]&&F(d.nac).setFullYear(F(d.nac).getFullYear()+18)>+F(t[0])));
  return{nombre:x?x+(mes?', '+mes:''):'',anfitrion:jefe,menores:men,aparte:{},viajeros:g,ida:t[0]||'',vuelta:t.length>1?t.at(-1):'',avion:true,exterior:true,hotel:true,seguro:true,ignorar:[]}}
 // Papeles con fecha anterior al viaje son de otro viaje y no cuentan

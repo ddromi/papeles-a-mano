@@ -35,12 +35,15 @@ const esNombre=(w,n)=>w===n||n.length>=5&&Math.abs(w.length-n.length)<2&&w[0]===
 export function donde(texto,p,cerca=4){const n=toks(p);if(n.length<2)return -1;const x=norm(texto).split(/[^a-z0-9ñ]+/).filter(z=>z.length>1),pila=[],ape=[];x.forEach((w,i)=>{if(esNombre(w,n[0]))pila.push(i);if(n.slice(1).some(m=>esNombre(w,m)))ape.push(i)});for(const a of pila)if(ape.some(b=>b!==a&&Math.abs(a-b)<=cerca))return a;return -1}
 export const nombra=(texto,p)=>donde(texto,p)>=0;
 const COMPARTE=['hotel','traslado','auto','entrada','vuelo'],lindoN=s=>s.toLowerCase().replace(/(^|[\s'-])\S/g,c=>c.toUpperCase());
-const ruido=/\b(MR|MRS|MS|MSTR|MISS|SR|SRA|ADT|CHD|INF)\b/g;
-function nombreEn(texto){const U=texto.toUpperCase();
+const ruido=/\b(NAME|NOMBRE|PASSENGER|PASAJERO|MR|MRS|MS|MSTR|MISS|SR|SRA|ADT|CHD|INF)\b/g;
+// Restos de direcciones web y títulos que no son el nombre de nadie
+export const persona=n=>!!n&&!/\b(com|www|http\w*|net|org|gob|gov|html?|php|listado\w*|telefon\w*|mail|gmail|whatsapp|assist|card|voucher|seguro|vigencia|cobertura|servicios?|viaje|pasajeros?|asistencia|terminos|condiciones|hotel|vuelo|reserva)\b/.test(norm(n))&&!/\d|[@/_]/.test(n);
+export function nombreEn(texto){const n=leerNombre(texto.replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+|\S+\.(?:com|net|org|do|ar)\b\S*/gi,' '));return persona(n)?n:''}
+function leerNombre(texto){const U=texto.toUpperCase();
  const z=U.replace(/ /g,'').match(/P[<A-Z][A-Z]{3}([A-Z<]+?)<<([A-Z]+(?:<[A-Z]+)*)/);if(z)return lindoN([z[2],z[1]].map(s=>s.replace(/</g,' ').trim()).join(' '));
  const MA='[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]{2,44}',rot='N[°ºo]\\.? ?(?:ASSIST CARD|Assist Card|VOUCHER|Voucher|P[OÓ]LIZA|P[oó]liza)',li=[...new Set([...texto.matchAll(new RegExp('\\n\\s*('+MA+'?) *\\n\\s*'+rot,'g'))].map(m=>m[1].trim()))].sort((a,b)=>b.length-a.length);
  if(li.length>1)return lindoN(li[0]);if(li.length){const v=texto.match(new RegExp('\\n\\s*('+MA+'?) *\\n\\s*'+li[0]+' *\\n\\s*'+rot));if(v||li[0].includes(' '))return lindoN(((v?v[1].trim()+' ':'')+li[0]).replace(/\s+/g,' '))}
- const b=U.match(/\b([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\/([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\b/);if(b&&!/^(FEB|JAN|ENE|ABR|APR|DIC|DEC|AGO|AUG|SEX|FECHA|DATE|NAME|NOMBRE|GATE|PUERTA)$/.test(b[1])&&!/^(NOMBRE|NAME|DATE|FECHA|GATE)/.test(b[2]))return lindoN((b[2].replace(ruido,'')+' '+b[1]).replace(/\s+/g,' ').trim());
+ const b=U.match(/\b([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\/([A-ZÑ]{2,}(?: [A-ZÑ]{2,})?)\b/);if(b&&!/^(FEB|JAN|ENE|ABR|APR|DIC|DEC|AGO|AUG|SEX|FECHA|DATE|NAME|NOMBRE|GATE|PUERTA)$/.test(b[1])&&!/^(NOMBRE|NAME|DATE|FECHA|GATE)/.test(b[2]))return lindoN((b[2].replace(ruido,'')+' '+b[1].replace(ruido,'')).replace(/\s+/g,' ').trim());
  const n=U.match(/(?:PASAJERO|PASSENGER|TITULAR|ASEGURADO|BENEFICIARIO)(?: NAME)?\s*:\s*([A-ZÁÉÍÓÚÑ']{2,}(?:[ \t]+[A-ZÁÉÍÓÚÑ']{2,}){1,3})/);if(n)return lindoN(n[1].replace(ruido,'').replace(/\b(VUELO|FECHA|DNI|DOCUMENTO|POLIZA|PÓLIZA|ASIENTO).*$/,'').replace(/\s+/g,' ').trim());return''}
 // Pistas con peso: [expresión, puntos]. Gana el tipo que más suma, no el primero que aparece.
 const PISTAS={
@@ -91,13 +94,15 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
  let con=gente.map(g=>[g,donde(cod?cod.nombre:todo,g,lejos)]).filter(x=>x[1]>=0);if(!con.length&&cod)con=gente.map(g=>[g,donde(texto,g,lejos)]).filter(x=>x[1]>=0);
  if(!con.length)con=gente.map(g=>[g,donde(archivo,g)]).filter(x=>x[1]>=0);if(!con.length&&ctx)con=gente.map(g=>[g,donde(ctx,g)]).filter(x=>x[1]>=0);if(!con.length){const a=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(a)con=[[a,0]]}
  con.sort((a,b)=>a[1]-b[1]);let de=con.length===1?con[0][0]:'';
+ // Un seguro dice de quién es: vale ese nombre aunque también mencione a otros
+ if(tipo==='seguro'&&!cod){const n=nombreEn(texto),q=n&&gente.filter(g=>donde(n,g)>=0);if(q&&q.length===1)de=q[0];else if(q&&!q.length&&con.length>1)de=''}
  if(tipo==='menor'){const m=con.filter(x=>menores.includes(x[0]));let q=m.length===1?m[0][0]:'';const T=norm(texto),pad=new Set;
   for(const z of T.matchAll(/\b(?:madre|padre|progenitor[a-z]*|comparec\w+|hij[oa] de)\b/g)){const c=con.map(x=>[x[0],donde(T.slice(z.index+z[0].length,z.index+z[0].length+60),x[0])]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];if(c)pad.add(c[0])}
   const hijos=con.filter(x=>!pad.has(x[0]));if(!q&&hijos.length===1&&(pad.size||con.length===1&&!menores.length))q=hijos[0][0];
   if(!q)for(const z of T.matchAll(/nacimiento de(?! la)|inscri\w+ (?:a|el nacimiento)|inscript[oa]\b|\bhij[oa]\b(?! de)|\bmenor\b|nombres?[^:\n]{0,20}:/g)){const c=hijos.map(x=>[x[0],donde(T.slice(z.index,z.index+110),x[0])]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];if(c){q=c[0];break}}
   if(!q)q=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(q)de=q;else if(con.length>1||con.length===1&&menores.length&&!menores.includes(con[0][0])){de='';seguro=false}}
- const suyo=!viaje&&!cod&&tipo!=='menor'?nombreEn(texto):'';if(suyo&&con.length&&!con.some(x=>donde(suyo,x[0])>=0))de=suyo;
- if(!con.length&&!viaje)de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura','pago'].includes(tipo))de='';
+ const suyo=!cod&&(tipo==='seguro'||!viaje&&tipo!=='menor')?nombreEn(texto):'';if(suyo&&con.length&&!con.some(x=>donde(suyo,x[0])>=0))de=suyo;
+ if(!con.length&&(!viaje||tipo==='seguro'))de=cod?nombreEn(cod.nombre)||lindoN(cod.nombre):nombreEn(texto);if(['hotel','traslado','auto','entrada','factura','pago'].includes(tipo))de='';
  const f=fechas(texto,hoy),h=iso(hoy),fut=f.filter(d=>d>=h),r={tipo,de,fecha:'',hasta:'',vence:'',nac:'',fechas:[],varios:con.length>1,titulo:cod?.titulo||''};
  if(id||tipo==='visa'){const z=texto.toUpperCase().replace(/[^A-Z0-9<]/g,'').match(/[\dO<][A-Z]{3}(\d{6})\d[MFX<](\d{6})\d/);if(z){r.nac=y6(z[1],1,hoy);r.vence=y6(z[2],0,hoy)}else{r.vence=f.at(-1)>h?f.at(-1):'';if(id&&f.length>1&&f[0]<h)r.nac=f[0]}if(cod?.nac)r.nac=cod.nac}
  else if(!['menor','factura','pago'].includes(tipo)){r.fecha=cod?.fecha||fut[0]||'';if(['hotel','seguro'].includes(tipo)&&fut.length>1)r.hasta=fut.at(-1);if(['vuelo','embarque','traslado'].includes(tipo))r.fechas=cod?.fecha?[cod.fecha]:fut}
