@@ -11,6 +11,19 @@ export function leerPago(texto){const t=texto||'',n=norm(t),no=/\b(declinad|rech
 // Nombre del comercio sin formas legales, para reconocer a la misma empresa en otro papel
 export const empresa=s=>norm(s).replace(/\b(hotel|resort|lp|srl|sa|sas|llc|inc|ltd|s\.?a\.?|s\.?r\.?l\.?|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
 export const deReserva=(p,d)=>{const x=leerPago(p.texto);if(!x.si)return false;const t=norm(d.texto),e=d.tipo!=='hotel'&&/hotel|resort/i.test(x.donde)?'':empresa(x.donde);return!!(x.orden&&t.replace(/[^a-z0-9]/g,'').includes(norm(x.orden).replace(/[^a-z0-9]/g,''))||e.length>=6&&e.includes(' ')&&t.replace(/[^a-z0-9]+/g,' ').includes(e))};
+// La cuenta del hotel: total, pagado y lo que falta. Un pago en otra moneda se toma por las noches de prepago que pide la reserva
+const PLATA='(RD\\$|US\\$|USD|ARS|EUR|\\$|€)\\s?([\\d.,]*\\d)',mon=s=>/^us/i.test(s)?'USD':s.toUpperCase(),cant=s=>+(/[.,]\d{1,2}$/.test(s)?s.replace(/[.,](?=\d{3})/g,'').replace(',','.'):s.replace(/[.,]/g,'')),plata=(m,n)=>`${m} ${n.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+export const COMO=['Efectivo','Débito','Crédito'];
+export function cuentaHotel(d0,docs,v){const mios=docs.filter(p=>p.tipo==='pago'&&deReserva(p,d0)),h=docs.filter(d=>d.tipo==='hotel'&&mios.some(p=>deReserva(p,d))),T=h.flatMap(d=>[...(d.texto||'').matchAll(new RegExp('\\btotal\\b[^\\n\\d$€]{0,160}?'+PLATA+'(?!\\s*(?:sin|excl))','gi')),...(d.texto||'').matchAll(new RegExp(PLATA+'\\s*\\(?(?:con impuestos|impuestos incluidos)','gi'))].map(m=>({m:mon(m[1]),n:cant(m[2])}))).sort((a,b)=>b.n-a.n)[0],P=[...new Map(mios.map(p=>leerPago(p.texto)).filter(x=>x.monto).map(x=>[x.monto+x.dia,x])).values()];if(!T||!P.length)return null;
+ const X=P.map(x=>{const m=x.monto.match(new RegExp(PLATA,'i'));return{m:mon(m[1]),n:cant(m[2]),t:x.monto}});let pago=null,nota='';
+ if(X.every(x=>x.m===T.m))pago=X.reduce((s,x)=>s+x.n,0);
+ else if(X.length===1)for(const d of h){const n=norm(d.texto),c=+(n.match(/prepago[^\n\d]{0,20}(\d{1,2}) noches?/)?.[1]||(/(pago|deposito) de la primera noche/.test(n)?1:0)),M=[...(d.texto||'').matchAll(new RegExp(PLATA,'gi'))].filter(m=>mon(m[1])===T.m).map(m=>cant(m[2]));let N=[];
+  // Precios por noche: una tira de importes seguidos que suma justo el total
+  for(let i=0;i<M.length&&!N.length;i++)for(let k=i,z=0;k<M.length&&z<T.n;k++){z+=M[k];if(k>i&&Math.abs(z-T.n)<.03){N=M.slice(i,k+1);break}}
+  if(c&&N.length>c){pago=N.slice(0,c).reduce((s,n)=>s+n,0);nota=`${X[0].t}, ${c===1?'la primera noche':c+' noches'}`;break}}
+ if(pago===null||pago>T.n+.01)return null;const t=norm([...h,...mios].map(d=>`${d.nota||''}\n${d.ia?.como||''}`).join('\n')),como=v?.pagoHotel?.length?v.pagoHotel:COMO.filter(c=>t.includes(norm(c)));
+ return{total:plata(T.m,T.n),pago:plata(T.m,pago),nota,falta:plata(T.m,T.n-pago),salda:T.n-pago<.01,como}}
+export const dicho=l=>l.map((c,i)=>(i?i===l.length-1?' o ':', ':'')+(c==='Efectivo'?'en efectivo':'con '+c.toLowerCase())).join('');
 // Con las fechas de los vuelos: último día de la ida, primero de la vuelta y último vuelo
 export function tramos(docs){const f=[...new Set(docs.filter(d=>['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean))].sort();if(f.length<2)return null;let k=0,g=0;for(let i=1;i<f.length;i++){const x=(new Date(f[i]+'T12:00')-new Date(f[i-1]+'T12:00'))/864e5;if(x>g){g=x;k=i}}return g>1.5?{sale:f[0],llega:f[k-1],vuelve:f[k],fin:f.at(-1)}:null}
 // Tramos de un itinerario: número de vuelo seguido de sus fechas y horarios, como los imprimen las aerolíneas
