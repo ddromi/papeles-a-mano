@@ -79,6 +79,8 @@ const cd=s=>[...s].reduce((n,c,i)=>n+(c==='<'?0:/\d/.test(c)?+c:c.charCodeAt()-5
 export function mrz(texto,hoy){for(const m of(texto||'').toUpperCase().replace(/[^A-Z0-9<]/g,'').matchAll(/(?=([A-Z0-9<]{9})([\dO])([A-Z0]{3})([\dO]{6})([\dO])([MFX<])([\dO]{6})([\dO]))/g)){for(const i of[2,4,5,7,8])m[i]=m[i].replace(/O/g,'0');m[3]=m[3].replace(/0/g,'O');
  // La O y el cero se confunden: el pasaporte argentino es de 3 letras y 6 números; en los demás decide el dígito de control
  const N=m[1],num=(m[3]==='ARG'&&/^[A-Z]{3}[\dOIQD]{6}$/.test(N)?[N.slice(0,3)+N.slice(3).replace(/[OQD]/g,'0').replace(/I/g,'1')]:[N,N.replace(/O/g,'0')]).find(x=>cd(x)===+m[2]);if(!num||cd(m[4])!==+m[5]||cd(m[7])!==+m[8])continue;return{num:num.replace(/</g,''),pais:m[3],nac:y6(m[4],1,hoy),sexo:{M:'Masculino',F:'Femenino'}[m[6]]||'',vence:y6(m[7],0,hoy)}}return null}
+// Con sombra sobre el número, el resto de la línea igual sirve: cada fecha trae su dígito de control
+export function mrzResto(texto,hoy){for(const m of(texto||'').toUpperCase().replace(/[^A-Z0-9<]/g,'').matchAll(/(?=([\dO]{6})([\dO])([MFX<])([\dO]{6})([\dO]))/g)){for(const i of[1,2,4,5])m[i]=m[i].replace(/O/g,'0');const nac=y6(m[1],1,hoy),vence=y6(m[4],0,hoy);if(cd(m[1])===+m[2]&&cd(m[4])===+m[5]&&nac&&vence)return{num:'',nac,sexo:{M:'Masculino',F:'Femenino'}[m[3]]||'',vence}}return null}
 const y6=(s,nac,hoy)=>{const a=+s.slice(0,2),x=`${nac&&2000+a>hoy.getFullYear()?1900+a:2000+a}-${s.slice(2,4)}-${s.slice(4)}`;return isNaN(new Date(x+'T12:00'))?'':x};
 const PERSONAL=['pasaporte','dni','embarque','menor','visa'];
 // Prueba de que es un pasaje de avión y no un papel que solo nombra el vuelo

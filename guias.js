@@ -1,5 +1,5 @@
 // Cómo conseguir cada cosa que falta. Requisitos con fuente oficial; revisados el 29/12/2026.
-import{norm,mrz,iso,mas}from'./buscar.js';
+import{norm,mrz,mrzResto,iso,mas}from'./buscar.js';
 import{TUUA}from'./requisitos.js';
 import{estadia,conexionesLima}from'./reservas.js';
 import{codigo,nombreHotel,direccion,pinDe}from'./ficha.js';
@@ -26,7 +26,7 @@ export function guia(k,docs,v){const c=k.split('|')[0],cia=AIRE.find(a=>docs.som
 // Lo que se lleva en la mano, no solo en el teléfono
 export const enMano=v=>!v?.exterior?[]:v.viajeros.filter(p=>!aparte(v,p,'papeles')).flatMap(p=>[{k:'pas|'+p,t:`Pasaporte de ${p}`},...(v.menores?.includes(p)?[{k:'par|'+p,t:`Partida o libreta de ${p}`}]:[])]);
 // Datos ya leídos para copiar en el formulario oficial. Lo que no se leyó con seguridad queda vacío
-export function paraEticket(todos,v,hoy){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),f=s=>s?s.split('-').reverse().join('/'):'',P=v.viajeros.filter(p=>!aparte(v,p,'papeles')).map(p=>{const m=docs.filter(d=>d.tipo==='pasaporte'&&d.de===p).map(d=>mrz(d.texto,hoy)).find(Boolean);return{n:p,c:[['Nombre',p],['Número de pasaporte',m?.num||''],['Nacimiento',f(m?.nac)],['Vencimiento',f(m?.vence)],['Sexo',m?.sexo||'']]}});
+export function paraEticket(todos,v,hoy){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),f=s=>s?s.split('-').reverse().join('/'):'',P=v.viajeros.filter(p=>!aparte(v,p,'papeles')).map(p=>{const Q=docs.filter(d=>d.tipo==='pasaporte'&&d.de===p),u=f=>Q.map(f).find(Boolean),m0=u(d=>mrz(d.texto,hoy))||u(d=>mrzResto(d.texto,hoy)),m={...m0,num:u(d=>d.nro)||m0?.num,vence:m0?.vence||u(d=>d.vence)};return{n:p,c:[['Nombre',p],['Número de pasaporte',m?.num||''],['Nacimiento',f(m?.nac)],['Vencimiento',f(m?.vence)],['Sexo',m?.sexo||'']]}});
  let lle='',sal='';for(const d of docs.filter(d=>['vuelo','embarque'].includes(d.tipo))){const t=(d.texto||'').toUpperCase(),m=[...t.matchAll(/\b([A-Z]{2}|[A-Z]\d|\d[A-Z]) ?(\d{3,4})\b(?!\/)/g)];m.forEach((x,i)=>{const a=[...t.slice(x.index+x[0].length,Math.min(m[i+1]?.index??1e9,x.index+110)).matchAll(/\b(PUJ|SDQ|STI|POP|LRM|MDZ|LIM|EZE|AEP|PTY|BOG|SCL|MIA|GRU|COR|ROS)\b/g)].map(z=>z[1]),rd=z=>/PUJ|SDQ|STI|POP|LRM/.test(z||'');if(a.length>1){if(rd(a[1])&&!rd(a[0]))lle||=x[1]+x[2];if(rd(a[0])&&!rd(a[1]))sal||=x[1]+x[2]}})}
  const H=docs.filter(d=>d.tipo==='hotel'),h=H.find(d=>d.fecha&&d.hasta)||H[0],una=fn=>H.map(fn).find(Boolean)||'',dir=una(direccion),V=docs.filter(d=>['vuelo','embarque'].includes(d.tipo));
  // El día que se deja el país, no el que se llega a casa: mandan los vuelos y, si no se leen, la salida del hotel
