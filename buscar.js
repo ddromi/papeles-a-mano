@@ -3,7 +3,7 @@ import{leerPago}from'./reservas.js';
 import{vouchers}from'./asistencia.js';
 export const TIPOS={
  embarque:{n:'Tarjeta de embarque',q:['embarque','boarding','boleto','abordar','abordaje','puerta','gate'],d:[/tarjeta de embarque/,/boarding\s?pass/,/hora de embarque|boarding time/,/\bgate\b|\bpuerta\b/]},
- vuelo:{n:'Pasaje o reserva de vuelo',q:['vuelo','pasaje','aereo','eticket','ticket','avion','aerolinea'],d:[/e-?ticket|billete electronico|itinerario/,/\bvuelo\b|\bflight\b/,/aerol[i]neas|airlines/]},
+ vuelo:{n:'Pasaje o reserva de vuelo',q:['vuelo','pasaje','aereo','ticket','avion','aerolinea'],d:[/e-?ticket|billete electronico|itinerario/,/\bvuelo\b|\bflight\b/,/aerol[i]neas|airlines/]},
  pasaporte:{n:'Pasaporte',q:['pasaporte','passport','migraciones','inmigracion'],d:[/pasaporte|passport/,/p<[a-z]{3}/]},
  dni:{n:'DNI o cédula',q:['dni','documento','identidad','cedula'],d:[/documento nacional de identidad/,/\bdni\b/,/cedula de identidad/]},
  hotel:{n:'Hotel o alojamiento',q:['hotel','alojamiento','hospedaje','airbnb','hostel','recepcion','departamento'],d:[/\bhotel\b|hostel|airbnb|alojamiento/,/check.?in.*check.?out/s,/habitacion|\broom\b/]},
@@ -94,8 +94,12 @@ function vencDni(texto,hoy){const h=iso(hoy),r={vence:'',nac:''},z=texto.toUpper
  for(const m of z.matchAll(/[MFX<](\d{6})(\d)[A-Z]{3}</g))if(cd(m[1])===+m[2])r.vence=y6(m[1],0,hoy);
  const t=norm(texto).replace(/(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z|!]?\W{0,3}[a-z]{3,4}\W{0,2}((?:19|20)\d\d)/g,'$1 $2 $3'),f=fechas(t,hoy).filter(x=>t.includes(x.slice(0,4))||t.includes(x.slice(8)+'/'+x.slice(5,7)+'/'+x.slice(2,4)));
  if(!r.vence&&f.at(-1)>h)r.vence=f.at(-1);if(f.length>1&&f[0]<h)r.nac=f[0];return r}
+// El comprobante dominicano nombra vuelo, aerolínea y pasajeros, pero es el permiso para entrar y salir. Sus fechas vienen como mes, día, año
+export function eticketDO(texto){const t=norm(texto||'').replace(/\s+/g,' ');if(!/eticket\.migracion|e-?e?ticket[\s\S]{0,900}republica dominicana|republica dominicana[\s\S]{0,900}e-?e?ticket/.test(t)||!/codigo de aplicacion/.test(t)||!/migracion ?: ?(entrada|salida)/.test(t.replace(/\s+/g,' ')))return null;
+ const p=t.split(/codigo de aplicacion/).slice(1).map(x=>{const q=x.replace(/\s+/g,' '),f=q.match(/fecha de vuelo\D*(\d{2})\D+(\d{2})\D+(20\d{2})/);return{cod:(q.match(/^ ?:? ?([a-z0-9]{6})\b/)?.[1]||'').toUpperCase(),que:q.match(/migracion ?: ?(entrada|salida)/)?.[1]||'',fecha:f?`${f[3]}-${f[1]}-${f[2]}`:''}}).filter(x=>x.que);
+ return p.length?p:null}
 // Última revisión, por encima de lo enseñado y de la IA: un pasaje no es un documento, y la partida es del menor aunque solo se lea el nombre de la madre
-export function coherente(r,texto,ninos,hoy){const t=norm(texto||'');if(['pasaporte','dni','menor'].includes(r.tipo)&&AEREO.test(t)&&/codigo de reserva|n\S{0,8} de orden|itinerario|itinerary|booking reference|informacion de tu pasaje/.test(t)&&/vuelo|flight/.test(t)&&!mrz(texto,hoy))r={...r,tipo:'vuelo',titulo:'',de:'',vence:'',seguro:true,fecha:r.fecha||(r.fechas||[]).find(f=>f>=iso(hoy))||''};
+export function coherente(r,texto,ninos,hoy){const t=norm(texto||''),E=eticketDO(texto);if(E){const f=[...new Set(E.map(x=>x.fecha).filter(Boolean))].sort();return{...r,tipo:'visa',titulo:'E-Ticket dominicano, '+['entrada','salida'].filter(q=>E.some(x=>x.que===q)).join(' y '),de:'',vence:'',nac:'',fecha:f[0]||'',hasta:f.length>1?f.at(-1):'',fechas:f,seguro:true}}if(['pasaporte','dni','menor'].includes(r.tipo)&&AEREO.test(t)&&/codigo de reserva|n\S{0,8} de orden|itinerario|itinerary|booking reference|informacion de tu pasaje/.test(t)&&/vuelo|flight/.test(t)&&!mrz(texto,hoy))r={...r,tipo:'vuelo',titulo:'',de:'',vence:'',seguro:true,fecha:r.fecha||(r.fechas||[]).find(f=>f>=iso(hoy))||''};
  if(r.tipo==='menor'&&ninos.length&&!ninos.includes(r.de)){const n=ninos.filter(p=>nombra(texto||'',p)),q=ninos.length===1?ninos[0]:n.length===1?n[0]:'';r={...r,de:q,seguro:!!q&&r.seguro}}return r}
 export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],viaje=false,reglas=[]}={}){
  const t=arreglar(norm(texto)),pt=puntuar(t),pa=puntuar(norm(archivo).replace(/[_\-.()]/g,' ').replace(/boardingpass/,'boarding pass')),pc=puntuar(norm(ctx));

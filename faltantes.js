@@ -1,6 +1,6 @@
 // Compara lo guardado con el viaje que confirmó la persona. Funciones puras, sin red.
 // No afirma requisitos migratorios: solo marca huecos y manda a la fuente oficial.
-import{iso,mas,mrz,nombra,norm,persona}from'./buscar.js';
+import{iso,mas,mrz,nombra,norm,persona,eticketDO}from'./buscar.js';
 import{cuantos,leerPago,deReserva,empresa,tramos,destino}from'./reservas.js';
 const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
 export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
@@ -27,6 +27,13 @@ export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(
  const PRI=['pasaporte','dni','menor','visa','embarque','vuelo','seguro'],pr=d=>(PRI.indexOf(d.tipo)+1)||99;propios.sort((a,b)=>pr(a)-pr(b));
  return{propios,comun:host?docs.filter(es):[],embarques:host?docs.filter(d=>d.tipo==='embarque'&&!es(d)&&!propios.includes(d)):[]}}
 export const deQuien=(x,p)=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor');
+// Lo que falta, por documento: una sola línea por papel y adentro a quién le falta. El trámite que alcanza a todos aparece una vez
+const NOMBRE={id:'Documento de identidad',pas:'Pasaporte',ven:'Documento que vence antes de volver',ven6:'Pasaporte con menos de 6 meses',venc:'Vencimiento del documento',menor:'Partida o libreta de familia',vuelo:'Pasaje',ida:'Pasaje de ida',vuelta:'Pasaje de vuelta',emb:'Tarjeta de embarque',seg:'Seguro o asistencia',segf:'Seguro más corto que el viaje',eticket:'E-Ticket dominicano',etq:'E-Ticket, la otra mitad',pais:'Lo que pide el país de destino',trasl:'Traslado',tv:'Fecha del traslado',tuua:'Tasa de conexión en Lima',hv:'Fechas del hotel',hf:'Fechas del hotel',est:'Estacionamiento',pagno:'Pago rechazado',saldo:'Saldo del hotel',anti:'Anticipo del hotel',hotel:'Alojamiento',noche:'Noche sin alojamiento',cant:'Cantidad de personas'};
+export function porDocumento(l,docs,v){const m=new Map;for(const x of l){const c=x.k.split('|')[0],q=v.viajeros.find(p=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor'))||'',f=c==='emb'?x.k.slice(-10):'',b=c==='etp'?'eticket':c,k=q?`${b}|${f}|${x.nivel}`:x.k;if(!m.has(k))m.set(k,{k,b,f,nivel:x.nivel,n:NOMBRE[b]||'Para mirar',l:[]});m.get(k).l.push({...x,q,d:(z=>z[0].toUpperCase()+z.slice(1))(q&&x.t.startsWith(q+':')?x.t.slice(q.length+1).trim():x.t)})}
+ return[...m.values()].map(g=>{const ps=[...new Set(g.l.map(x=>x.q).filter(Boolean))],todos=ps.length===v.viajeros.length&&ps.length>1;
+  // Un mismo pasaje para todos: el check-in se hace una sola vez
+  const R=g.b==='emb'&&ps.length>1?docs.filter(d=>d.tipo==='vuelo'&&(cubre(d,v)||ps.every(p=>figura(d,p,docs)))):[];
+  return{...g,ps,sub:[g.f?'Vuelo del '+lindo(g.f):'',ps.length?todos?`Falta a los ${ps.length}`:'Falta a '+(ps.length>1?`${ps.length} de ${v.viajeros.length}`:ps[0]):g.b==='eticket'?'Uno solo para todos':''].filter(Boolean).join('. '),junto:g.b==='eticket'?'Se completa una sola vez para toda la familia, hasta 7 personas.':R.length?'Van en la misma reserva: se hace una sola vez para todos.':'',igual:g.b==='emb'||g.l.every(x=>x.d===g.l[0].d)}})}
 export function faltantes(todos,v,hoy){
  if(!v)return[];const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
  const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),dice=d=>v.viajeros.filter(p=>d.de===p||figura(d,p,docs)),
@@ -53,6 +60,7 @@ export function faltantes(todos,v,hoy){
   if(v.seguro&&!AP('seguro')){const a=de(p,['seguro']),s=sinNombre(['seguro']);if(!a.length)add('seg|'+p,s?`${p}: no aparece en el seguro que guardaste. Confirmá si lo incluye`:`${p}: falta el seguro o la asistencia`,s?'revisar':'falta');
    else{const h=a.map(d=>d.hasta).filter(Boolean).sort().at(-1);const fin=[v.vuelta,!AP('vuelo')&&T?.fin].filter(Boolean).sort().at(-1);if(h&&fin&&h<fin)add('segf|'+p,`${p}: el seguro termina el ${lindo(h)} y ${T?.fin===fin?'el último vuelo es':'la vuelta es'} el ${lindo(fin)}`,'revisar')}}}
  if(v.exterior&&!docs.some(d=>d.tipo==='visa')){if(dominicana(docs,v))add('eticket','El E-Ticket, el formulario para entrar y salir de República Dominicana','falta',ETICKET);else if(v.nombre)add('pais','Qué pide el país de destino para entrar','revisar')}
+ {const e=docs.filter(d=>d.tipo==='visa'&&eticketDO(d.texto));if(e.length){for(const p of v.viajeros)if(!aparte(v,p,'papeles')&&!e.some(d=>figura(d,p,docs)))add('etp|'+p,`${p}: no figura en el E-Ticket que guardaste. Necesita el suyo`,'falta',ETICKET);for(const q of['entrada','salida'])if(!e.some(d=>eticketDO(d.texto).some(x=>x.que===q)))add('etq|'+q,`El E-Ticket de ${q} de República Dominicana. Guardaste solo el otro`,'falta',ETICKET)}}
  const tr=docs.filter(d=>d.tipo==='traslado');if(tr.length&&v.ida&&v.vuelta&&v.vuelta>v.ida&&!tr.some(d=>/ida y vuelta|round.?trip|llegada y salida/.test(norm(d.texto)))){const s=tr.map(d=>[d.fecha,...(d.fechas||[])].filter(Boolean)),h=f=>s.some(l=>l.some(x=>x>=sig(f,-1)&&x<=sig(f,1)));if(s.every(l=>l.length)&&h(v.ida)!==h(v.vuelta))add('trasl',`Del traslado solo veo ${h(v.ida)?'la ida. Confirmá si incluye la vuelta':'la vuelta. Confirmá si incluye la ida'}`,'revisar')}
  // Cantidad de personas de cada reserva contra las que van en esa compra
  const cont=(tipo,k,n)=>{const m=new Map;for(const d of docs.filter(d=>d.tipo===tipo)){const c=cuantos(d);if(!c)continue;const q=tipo==='vuelo'?(norm(d.texto).match(/(?:reserva|localizador|pnr|booking(?: code)?)\W{0,8}([a-z0-9]{6})\b/)||[])[1]||'':'';m.set(q,Math.max(m.get(q)||0,c))}if(!m.size)return;const hay=[...m.values()].reduce((a,b)=>a+b,0),son=van(v,k).length;
