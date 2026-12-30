@@ -11,13 +11,13 @@ export const leerIndice=async(k,s)=>JSON.parse(td.decode(await abrir(k,s)));
 export const secreto=()=>azar(32);
 const huella=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(x)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 // Una invitación para un teléfono. El servidor solo guarda la huella del código
-export async function invitar(con,v,minutos){const c=azar(18),id=crypto.randomUUID();await con('/rest/v1/vistas_llaves',{method:'POST',headers:{...JS,prefer:'return=minimal'},body:JSON.stringify({id,vista:v.id,cod:await huella(c),vence:new Date(Date.now()+minutos*6e4).toISOString()})});return{id,url:new URL('ver.html',location.href.split(/[?#]/)[0]).href+`#${v.id}.${v.k}.${c}`}}
+export async function invitar(con,v,minutos){const c=azar(18),id=crypto.randomUUID();await con('/rest/v1/vistas_llaves',{method:'POST',headers:{...JS,prefer:'return=minimal'},body:JSON.stringify({id,vista:v.id,cod:await huella(c),vence:new Date(Date.now()+minutos*6e4).toISOString()})});return{id,url:new URL('./',location.href.split(/[?#]/)[0]).href+`#${v.id}.${v.k}.${c}`}}
 export const llaves=async(con,v)=>(await con('/rest/v1/vistas_llaves?select=id,usado&vista=eq.'+encodeURIComponent(v.id))).json();
 export const quitar=(con,id)=>con('/rest/v1/vistas_llaves?id=eq.'+encodeURIComponent(id),{method:'DELETE'});
 // Del dueño. con: pedidos con su cuenta. indice.docs[].hojas trae la marca de cada hoja; leer(marca) devuelve la imagen
-export async function publicar(con,v,indice,vence,leer){const k=await abrirClave(v.k),q=encodeURIComponent(v.id),fila={id:v.id,vence,act:new Date().toISOString()},M={...JS,prefer:'resolution=merge-duplicates,return=minimal'};
+export async function publicar(con,v,indice,vence,leer,lista=()=>{}){const k=await abrirClave(v.k),q=encodeURIComponent(v.id),fila={id:v.id,vence,act:new Date().toISOString()},M={...JS,prefer:'resolution=merge-duplicates,return=minimal'};
  const hay=new Set((await(await con(`/rest/v1/vistas_hojas?select=h&vista=eq.${q}`)).json()).map(x=>x.h)),van=new Set(indice.docs.flatMap(d=>d.hojas)),ct=await sellar(k,te.encode(JSON.stringify(indice)));
- if(!v.firma)await con('/rest/v1/vistas?on_conflict=id',{method:'POST',headers:M,body:JSON.stringify({...fila,ct})});
+ if(!v.firma)await con('/rest/v1/vistas?on_conflict=id',{method:'POST',headers:M,body:JSON.stringify({...fila,ct})});lista();
  for(const h of van)if(!hay.has(h))await con('/rest/v1/vistas_hojas?on_conflict=vista,h',{method:'POST',headers:M,body:JSON.stringify({vista:v.id,h,ct:await sellar(k,await(await leer(h)).arrayBuffer())})});
  await con('/rest/v1/vistas?on_conflict=id',{method:'POST',headers:M,body:JSON.stringify({...fila,ct})});
  for(const h of hay)if(!van.has(h))await con(`/rest/v1/vistas_hojas?vista=eq.${q}&h=eq.${encodeURIComponent(h)}`,{method:'DELETE'})}

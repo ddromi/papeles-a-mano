@@ -1,0 +1,14 @@
+// Candado del invitado. La llave del viaje queda cifrada con su PIN y, si quiere, también con su cara o huella (passkey con PRF). Sin eso, lo guardado en el teléfono no se abre.
+const te=new TextEncoder,td=new TextDecoder,b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),de=s=>Uint8Array.from(atob(s),c=>c.charCodeAt()),azar=n=>crypto.getRandomValues(new Uint8Array(n));
+export const INTENTOS=10;
+export const flojo=p=>!/^\d{6}$/.test(p)?'El PIN tiene 6 números.':/^(\d)\1+$/.test(p)||'01234567890'.includes(p)||'09876543210'.includes(p)?'Ese PIN es muy fácil de adivinar. Elegí otro.':'';
+const delPin=async(p,sal)=>crypto.subtle.deriveKey({name:'PBKDF2',salt:sal,iterations:600000,hash:'SHA-256'},await crypto.subtle.importKey('raw',te.encode(p),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const delPrf=async s=>crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',s),'AES-GCM',false,['encrypt','decrypt']);
+const cerrar=async(k,t)=>{const iv=azar(12);return{iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,te.encode(t)))}},abrir=async(k,o)=>td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:de(o.iv)},k,de(o.ct)));
+export async function conPin(pin,secreto){const sal=azar(16);return{sal:b64(sal),...await cerrar(await delPin(pin,sal),secreto)}}
+export const abrirPin=async(pin,o)=>abrir(await delPin(pin,de(o.sal)),o);
+export const hayBio=async()=>{try{return!!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch{return false}};
+const pedir=async(id,sal)=>{const c=await navigator.credentials.get({publicKey:{challenge:azar(32),rpId:location.hostname,allowCredentials:[{type:'public-key',id}],userVerification:'required',timeout:60000,extensions:{prf:{eval:{first:sal}}}}});return c.getClientExtensionResults().prf?.results?.first};
+export async function conBio(secreto,nombre){const sal=azar(32),c=await navigator.credentials.create({publicKey:{rp:{name:'Papeles a mano',id:location.hostname},user:{id:azar(16),name:nombre,displayName:nombre},challenge:azar(32),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'required',requireResidentKey:true,userVerification:'required'},timeout:60000,extensions:{prf:{eval:{first:sal}}}}});
+ const x=c.getClientExtensionResults().prf;if(!x?.enabled&&!x?.results)throw Error('Este teléfono no lo permite todavía. Seguí con el PIN.');const s=x.results?.first||await pedir(c.rawId,sal);if(!s)throw Error('Este teléfono no lo permite todavía. Seguí con el PIN.');return{id:b64(c.rawId),sal:b64(sal),...await cerrar(await delPrf(s),secreto)}}
+export async function abrirBio(o){const s=await pedir(de(o.id),de(o.sal));if(!s)throw Error('No pude reconocerte. Usá el PIN.');return abrir(await delPrf(s),o)}

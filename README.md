@@ -31,4 +31,4 @@ El SDK de Anthropic está en `lib/anthropic.min.js` (1.25.0, licencia Apache 2.0
 
 `nube.js` guarda una copia en un proyecto propio de Supabase. Sube solo lo que ya está cifrado en el aparato; la contraseña de la cuenta se deriva de la clave y no sirve para abrir papeles. La base se crea con `nube.sql`.
 
-`lib/qrcode.js` es [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) de Kazuhiko Arase, licencia MIT. Compartir usa invitaciones de un solo uso: el primer teléfono que la abre queda autorizado y los demás no entran.
+`lib/qrcode.js` es [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) de Kazuhiko Arase, licencia MIT. Compartir usa invitaciones de un solo uso: el invitado entra a la misma app en modo solo ver, y su llave queda cerrada con un PIN o con su cara o huella (`candado.js`).
