@@ -13,7 +13,7 @@ import{requisitos,REVISADO,paises,delPais}from'./requisitos.js';
 import{resumen,nombreParte,detalle,conFicha,nombreHotel,instrucciones}from'./ficha.js';
 import{vuelosDe,cuentaHotel,COMO}from'./reservas.js';
 import{linea}from'./linea.js';
-import{guia,enMano,paraEticket,calendario,tramite,delGrupo}from'./guias.js';
+import{guia,enMano,paraEticket,calendario,tramite,delGrupo,pegados}from'./guias.js';
 const $=i=>document.getElementById(i),te=new TextEncoder,td=new TextDecoder,esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
 let db,llave,docs=[],yo='',viaje=null,frenar=false,trabajando=false,inv=null,edit=null,urls=[],luz,oculto=0,visor=null,reglas=[],idGoogle='',mails=[];
 /* ---------- almacenamiento cifrado en este aparato ---------- */
@@ -95,6 +95,7 @@ $('trp').onclick=()=>{const f=partesT(tramite(docs,viaje,trG)).map(([t,l])=>[t,l
 $('trt').onclick=()=>navigator.clipboard.writeText(`Datos para el E-Ticket dominicano y la tasa de conexión de Lima\n\n${partesT(tramite(docs,viaje,trG)).map(([t,l])=>`${t}\n${l.map(x=>`- ${x.t}: ${x.v||'[FALTA, preguntame]'}`).join('\n')}`).join('\n\n')}\n\nReglas: no inventes ningún dato. Las preguntas de aduana, dinero y salud leémelas y esperá la respuesta. Antes de enviar el E-Ticket mostrame el resumen. En el pago de la tasa, llegá hasta la pantalla de pago y frená: la tarjeta la pongo yo.`).then(()=>di('Copiado, con los datos personales. Pegalo solo donde haga falta.',5000),()=>di('No pude copiarlo.'));
 $('fic').addEventListener('change',e=>{if(e.target.id==='pinh')guardarViaje({...viaje,pinHotel:e.target.value.trim()}).then(()=>di('PIN guardado.',1500),x=>di(x.message))});
 $('trf').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(!f.length||trabajando)return;$('tram').close();paraQ=trG.join('|');try{await sumar(f)}finally{paraQ=''}};
+$('trpe').onclick=async()=>{const r=pegados($('trpt').value,trG);if(!r.n)return di('No reconocí datos en ese texto.');const T={...viaje.tramite};for(const k in r.datos)T[k]={...T[k],...r.datos[k]};try{await guardarViaje({...viaje,tramite:T});$('trpt').value='';$('trpd').open=false;pintarTramite();di(`Completé ${r.n} ${r.n===1?'dato':'datos'}.${r.no.length?` No reconocí: ${r.no.join('; ')}.`:' Revisalos con sus papeles.'}`,6000)}catch(e){di(e.message)}};
 $('trx').onclick=()=>$('tram').close();
 function pintarFaltas(){pintarSuyo();const c=$('faltas'),t=$('vtit'),g=$('carpetas');t.hidden=g.hidden=!viaje;pintarMano();pintarPaises();pintarAyuda();
  if(!viaje){c.innerHTML=`${docs.length?`<h2>Armemos el viaje</h2><p>Ya leí tus papeles. Te muestro lo que encontré y vos lo confirmás.</p><button data-viaje="1" class="rojo">Ver el viaje que leí</button>`:`<h2>Traé tus reservas</h2><p>Importá vuelos, hotel y seguro con “Importar”, arriba. De ahí leo el destino, las fechas y quiénes viajan.</p><button data-viaje="1">Prefiero cargarlo a mano</button>`}`;return}
@@ -491,7 +492,7 @@ $('ylink').onsubmit=async e=>{e.preventDefault();const h=$('ylk').value.trim().m
 $('sax').onclick=()=>$('salir').close();dosToques($('sasi'),async()=>{await olvidarInv();location.reload()});
 addEventListener('hashchange',()=>{if(location.hash.split('.').length>2)location.reload()});addEventListener('online',traerInv);document.addEventListener('visibilitychange',()=>{if(!document.hidden)traerInv()});setInterval(()=>{if(!document.hidden&&navigator.onLine)traerInv()},45000);
 /* ---------- arranque y estado sin señal ---------- */
-const VERSION=52;$('version').textContent=`Versión ${VERSION}, en ${location.host}`;
+const VERSION=53;$('version').textContent=`Versión ${VERSION}, en ${location.host}`;
 const senal=(t,ok)=>{for(const x of document.querySelectorAll('.senal')){x.textContent=t;x.classList.toggle('mal',!ok)}};
 const habia=!!navigator.serviceWorker?.controller;navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(habia&&!llave&&!inv&&!$('cl').value&&!document.querySelector('dialog[open]'))return location.reload();if(habia)$('actua').hidden=false});$('actua').onclick=()=>location.reload();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})});
 async function offline(){try{if(!('serviceWorker'in navigator))throw 0;senal('Preparando para usar sin señal…',true);await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;senal('Lista para usar sin señal',true)}catch{senal(navigator.serviceWorker?.controller?'Lista para usar sin señal':'Versión de prueba: necesita señal para abrirse',!!navigator.serviceWorker?.controller)}}
