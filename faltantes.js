@@ -13,7 +13,7 @@ export const figura=(d,p,docs)=>nombra(d.texto,p)||docs.some(x=>x.tipo==='pasapo
 const reserva=d=>[...norm(d.texto).matchAll(/(?:reserva|localizador|pnr|booking(?: code)?)\W{0,30}([a-z0-9]{6})\b/g)].map(m=>m[1]);
 // Papeles con fecha anterior al viaje son de otro viaje y no cuentan
 const SIEMPRE=['pasaporte','dni','menor','otro','pago'];
-export const delViaje=(d,v)=>{if(!v.ida||SIEMPRE.includes(d.tipo))return true;const x=[d.fecha,d.hasta,...(d.fechas||[])].filter(Boolean);return!x.length||x.some(z=>z>=sig(v.ida,-3))};
+export const delViaje=(d,v)=>{if(d.ok||!v.ida||SIEMPRE.includes(d.tipo))return true;const x=[d.fecha,d.hasta,...(d.fechas||[])].filter(Boolean);return!x.length||x.some(z=>z>=sig(v.ida,-3))};
 export const ETICKET='https://eticket.migracion.gob.do/';
 export const dominicana=(docs,v)=>/punta cana|dominicana|bavaro/.test(norm(v.nombre+' '+docs.filter(d=>d.tipo==='hotel').map(d=>d.texto).join(' ')));
 const COMUN=['hotel','traslado','auto','estacionamiento','entrada','pago','factura','tasa'];
