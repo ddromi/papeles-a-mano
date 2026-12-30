@@ -1,5 +1,5 @@
 // Junta capturas y papeles que son partes de una misma cosa. Funciones puras: no cambian lo guardado.
-import{norm,enseñado,FABRICA}from'./buscar.js';
+import{norm,enseñado,FABRICA,eticketDO}from'./buscar.js';
 import{deReserva}from'./reservas.js';
 const memo=new WeakMap,dias=(a,b)=>Math.abs(new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5;
 const COMUNES=/^(gmail|hotmail|outlook|yahoo|icloud|booking|airbnb|despegar|expedia|google|whatsapp|facebook|instagram|apple)$/;
@@ -17,8 +17,10 @@ const EST=/estacionamiento|\bparking\b|\bcochera\b|aeropuertos argentina/;
 // Todo lo del estacionamiento del viaje es un solo papel, con partes: código, reserva, factura
 function estaciona(a,b){const[e,x]=a.tipo==='estacionamiento'?[a,b]:[b,a];if(e.fecha&&x.fecha&&dias(e.fecha,x.fecha)>45)return false;return x.tipo==='estacionamiento'||['factura','pago','otro'].includes(x.tipo)&&(EST.test(norm(x.texto))||cruza(datos(e).cod,datos(x).cod))}
 export const seccion=d=>['factura','pago'].includes(d.tipo)?'Factura y pago':d.cod?.tipo==='estacionamiento'?'Código QR para salir':d.tipo==='estacionamiento'?'Reserva':'Otras partes';
-const SEC=['Código QR para salir','Reserva','Factura y pago','Otras partes'],orden=g=>g.some(d=>d.tipo==='estacionamiento')?d=>SEC.indexOf(seccion(d)):()=>0;
-function parte(a,b,reglas){if(a.tipo==='estacionamiento'||b.tipo==='estacionamiento')return estaciona(a,b);if((a.tipo==='pago')!==(b.tipo==='pago')){const[p,d]=a.tipo==='pago'?[a,b]:[b,a];return['hotel','traslado','vuelo','auto','entrada','seguro'].includes(d.tipo)&&deReserva(p,d)}if(a.tipo==='pago')return false;const A=datos(a),B=datos(b),otro=a.tipo==='otro'||b.tipo==='otro',mismo=a.tipo===b.tipo;
+const SEC=['Código QR para salir','Reserva','Factura y pago','Otras partes'],orden=g=>g.some(d=>d.tipo==='estacionamiento')?d=>SEC.indexOf(seccion(d)):d=>d.tipo==='visa'&&copiaWeb(d)?1:0;
+// El mismo E-Ticket bajado dos veces, en PDF y desde la página, es un solo papel. Primero el formulario oficial
+const et=new WeakMap,etk=d=>{if(!et.has(d))et.set(d,d.tipo==='visa'&&eticketDO(d.texto)||[]);return et.get(d)};export const copiaWeb=d=>/ticketemision/.test(norm(d.texto||''));
+function parte(a,b,reglas){if(etk(a).length&&etk(b).length)return etk(a).some(x=>x.cod&&etk(b).some(y=>y.cod===x.cod));if(a.tipo==='estacionamiento'||b.tipo==='estacionamiento')return estaciona(a,b);if((a.tipo==='pago')!==(b.tipo==='pago')){const[p,d]=a.tipo==='pago'?[a,b]:[b,a];return['hotel','traslado','vuelo','auto','entrada','seguro'].includes(d.tipo)&&deReserva(p,d)}if(a.tipo==='pago')return false;const A=datos(a),B=datos(b),otro=a.tipo==='otro'||b.tipo==='otro',mismo=a.tipo===b.tipo;
  if(!mismo&&!otro||a.de&&b.de&&a.de!==b.de)return false;
  // El pasaje trae los números de pasaporte: eso no lo hace parte del pasaporte
  if(!mismo&&[a,b].some(d=>['pasaporte','dni'].includes(d.tipo)))return false;
