@@ -39,7 +39,7 @@ export const nombra=(texto,p)=>donde(texto,p)>=0;
 const COMPARTE=['hotel','traslado','auto','entrada','vuelo'],lindoN=s=>s.toLowerCase().replace(/(^|[\s'-])\S/g,c=>c.toUpperCase());
 const ruido=/\b(NAME|NOMBRE|PASSENGER|PASAJERO|MR|MRS|MS|MSTR|MISS|SR|SRA|ADT|CHD|INF)\b/g;
 // Restos de direcciones web y títulos que no son el nombre de nadie
-export const persona=n=>!!n&&!/\b(com|www|http\w*|net|org|gob|gov|html?|php|listado\w*|telefon\w*|mail|gmail|whatsapp|assist|card|voucher|seguro|vigencia|cobertura|servicios?|viaje|pasajeros?|asistencia|terminos|condiciones|hotel|vuelo|reserva)\b/.test(norm(n))&&!/\d|[@/_]/.test(n);
+export const persona=n=>!!n&&!/\b(com|www|http\w*|net|org|gob|gov|html?|php|listado\w*|telefon\w*|mail|gmail|whatsapp|assist|card|voucher|seguro|vigencia|cobertura|servicios?|viaje|pasajeros?|asistencia|terminos|condiciones|hotel|vuelo|reserva|cui[lt]|razon|social|nombres?|apellidos?|tributaria|documento|identificacion|factura|impuestos?|srl)\b/.test(norm(n))&&!/\d|[@/_]/.test(n);
 export function nombreEn(texto){const n=leerNombre(texto.replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+|\S+\.(?:com|net|org|do|ar)\b\S*/gi,' '));return persona(n)?n:''}
 function leerNombre(texto){const U=texto.toUpperCase();
  const z=U.replace(/ /g,'').match(/P[<A-Z][A-Z]{3}([A-Z<]+?)<<([A-Z]+(?:<[A-Z]+)*)/);if(z)return lindoN([z[2],z[1]].map(s=>s.replace(/</g,' ').trim()).join(' '));
@@ -108,7 +108,8 @@ export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],vi
  // Un mail que invita a hacer el check-in, o una reserva, nombra la tarjeta de embarque pero no lo es
  if(!cod&&pt.embarque>=pt.vuelo&&(INVITA.test(t)||!/\b\d{1,2} ?[a-l]\b/.test(t)&&/codigo de reserva|numero de orden|itinerario|e-?ticket/.test(t)&&!/hora de embarque|boarding time|\b(puerta|gate)\b/.test(t))){pt.vuelo=Math.max(pt.vuelo,pt.embarque);pt.embarque=Math.min(pt.embarque,pt.vuelo-3)}
  let[[tipo,mejor],[,otro]]=Object.entries(pt).sort((a,b)=>b[1]-a[1]),seguro=mejor>=4&&mejor-otro>=1.5;if(mejor<1.5)tipo='otro';if(tipo==='vuelo'&&nada)seguro=false;const reg=enseñado([...reglas,...FABRICA],texto,archivo,ctx);if(cod){tipo=cod.tipo;seguro=true}else if(reg){tipo=reg.tipo;seguro=true}
- const todo=(cod?cod.nombre+' \n ':'')+texto.replace(/\bP[<A-Z][A-Z]{3}(?=[A-Z<]*[A-Z]<<[A-Z])/g,'$& '),id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;
+ let todo=(cod?cod.nombre+' \n ':'')+texto.replace(/\bP[<A-Z][A-Z]{3}(?=[A-Z<]*[A-Z]<<[A-Z])/g,'$& '),id=['pasaporte','dni'].includes(tipo),lejos=id?16:4;// El dorso del DNI de un menor nombra a los padres: no son el titular
+ if(tipo==='dni')todo=todo.replace(/\bhij[oa]\W{0,3}[oa]?\s*de\b[\s\S]{0,260}?(?=idarg|$)/i,' ');
  let con=gente.map(g=>[g,donde(cod?cod.nombre:todo,g,lejos)]).filter(x=>x[1]>=0);if(!con.length&&cod)con=gente.map(g=>[g,donde(texto,g,lejos)]).filter(x=>x[1]>=0);
  if(!con.length)con=gente.map(g=>[g,donde(archivo,g)]).filter(x=>x[1]>=0);if(!con.length&&ctx)con=gente.map(g=>[g,donde(ctx,g)]).filter(x=>x[1]>=0);if(!con.length){const a=apodo(ctx,gente)||apodo(archivo.replace(/\.\w+$/,''),gente);if(a)con=[[a,0]]}
  con.sort((a,b)=>a[1]-b[1]);let de=con.length===1?con[0][0]:'';
