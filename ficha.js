@@ -17,12 +17,13 @@ export function nombreParte(d){const n=norm(d.texto||''),c=n.slice(0,1200);
 const PAL='[A-ZÁÉÍÓÚÑ][\\wáéíóúñü\'’&]*',TIPOH='(?:Resort|RESORT|Hotel|HOTEL|Inn|INN|Suites|SUITES|Hostel|HOSTEL|Apart|APART)',LARGO=new RegExp(`\\b(?:Hotel |HOTEL )?(?:${PAL} ){1,5}${TIPOH}\\b(?: (?:&|and|y|AND|Y) (?:Spa|SPA|Casino|CASINO))?`),CORTO=new RegExp(`\\b(?:Hotel|HOTEL) ${PAL}(?: ${PAL}){0,4}`);
 export const nombreHotel=g=>{const h=g.filter(d=>d.tipo==='hotel').map(d=>(d.texto||'').replace(/[^\S\n]+/g,' '));return(una(h,t=>t.match(LARGO)?.[0])||una(h,t=>t.match(CORTO)?.[0])).trim()};
 export const detalle=d=>{if(d.tipo==='pago'){const p=leerPago(d.texto);return[p.monto,p.dia].filter(Boolean).join(' · ')}return d.tipo==='hotel'?total(d):d.tipo==='factura'?total(d):''};
+export const direccion=d=>[...(d.texto||'').matchAll(/direcci[oó]n\s*:?\s*([^\n]{6,90})/gi)].map(m=>m[1].trim()).find(x=>/\d/.test(x)&&!/@|correo|electr[oó]nic|e-?mail|https?:|^ip\b/i.test(x))||'';
 // Los datos que se piden en un mostrador
 export function resumen(g){const h=g.filter(d=>!['pago','factura','otro'].includes(d.tipo)),d=h[0]||g[0],R=[],pon=(t,v)=>v&&R.push([t,v]);
  const E=una(g,x=>x.tipo==='visa'&&eticketDO(x.texto));if(E){for(const x of E){const q=x.que==='entrada'?'Entrada':'Salida';pon('Código de '+q.toLowerCase(),x.cod);pon(q,[x.vuelo,f(x.fecha)].filter(Boolean).join(', '))}return R}
  const K=g[0].tipo==='tasa'&&tasaLima(g[0].texto);if(K){pon('Vuelo',K.vuelo);pon('Fecha',f(K.fecha));return R}
  if(d.tipo==='traslado'&&new Set(h.map(codigo).filter(Boolean)).size>1){for(const x of [...h].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')))pon('Reserva del '+(f(x.fecha)||'traslado'),codigo(x))}else pon('Código de reserva',una(h,codigo));
- if(d.tipo==='hotel'){pon('Entrada',f(una(h,x=>x.fecha)));pon('Salida',f(una(h,x=>x.hasta)));const n=una(h,cuantos);pon('Personas',n?String(n):'');pon('Precio total',una(h,total))}
+ if(d.tipo==='hotel'){pon('Dirección',una(h,direccion));pon('Entrada',f(una(h,x=>x.fecha)));pon('Salida',f(una(h,x=>x.hasta)));const n=una(h,cuantos);pon('Personas',n?String(n):'');pon('Precio total',una(h,total))}
  const p=g.filter(x=>x.tipo==='pago').map(x=>leerPago(x.texto)).filter(x=>x.si&&x.monto);pon(p.length>1?'Pagos aprobados':'Pago aprobado',p.map(x=>x.monto).join(' y '));return R}
 // Se abre la ficha antes que el papel cuando hay algo para elegir. Embarque y documentos se abren directo
 export const conFicha=g=>['hotel','tasa','traslado'].includes(g[0].tipo)||g[0].tipo==='visa'&&!!eticketDO(g[0].texto)||g.length>1&&g.some(d=>['hotel','traslado','estacionamiento','vuelo','auto'].includes(d.tipo));

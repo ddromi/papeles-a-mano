@@ -2,7 +2,7 @@
 import{norm,mrz,iso,mas}from'./buscar.js';
 import{TUUA}from'./requisitos.js';
 import{estadia}from'./reservas.js';
-import{codigo,nombreHotel}from'./ficha.js';
+import{codigo,nombreHotel,direccion}from'./ficha.js';
 import{delViaje,ETICKET,OFICIAL,aparte}from'./faltantes.js';
 const L=(t,u)=>({t,u}),MENOR='https://www.argentina.gob.ar/servicio/autorizacion-de-viaje-para-menores-de-edad',FAQ='https://viajerodigital.mitur.gob.do/';
 const AIRE=[[/latam/,'LATAM','https://www.latamairlines.com/ar/es'],[/aerolineas argentinas/,'Aerolíneas Argentinas','https://www.aerolineas.com.ar'],[/jetsmart/,'JetSMART','https://jetsmart.com'],[/flybondi/,'Flybondi','https://flybondi.com'],[/\bcopa\b/,'Copa','https://www.copaair.com'],[/avianca/,'Avianca','https://www.avianca.com']];
@@ -28,7 +28,7 @@ export const enMano=v=>!v?.exterior?[]:v.viajeros.filter(p=>!aparte(v,p,'papeles
 // Datos ya leídos para copiar en el formulario oficial. Lo que no se leyó con seguridad queda vacío
 export function paraEticket(todos,v,hoy){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),f=s=>s?s.split('-').reverse().join('/'):'',P=v.viajeros.filter(p=>!aparte(v,p,'papeles')).map(p=>{const m=docs.filter(d=>d.tipo==='pasaporte'&&d.de===p).map(d=>mrz(d.texto,hoy)).find(Boolean);return{n:p,c:[['Nombre',p],['Número de pasaporte',m?.num||''],['Nacimiento',f(m?.nac)],['Vencimiento',f(m?.vence)],['Sexo',m?.sexo||'']]}});
  let lle='',sal='';for(const d of docs.filter(d=>['vuelo','embarque'].includes(d.tipo))){const t=(d.texto||'').toUpperCase(),m=[...t.matchAll(/\b([A-Z]{2}|[A-Z]\d|\d[A-Z]) ?(\d{3,4})\b(?!\/)/g)];m.forEach((x,i)=>{const a=[...t.slice(x.index+x[0].length,Math.min(m[i+1]?.index??1e9,x.index+110)).matchAll(/\b(PUJ|SDQ|STI|POP|LRM|MDZ|LIM|EZE|AEP|PTY|BOG|SCL|MIA|GRU|COR|ROS)\b/g)].map(z=>z[1]),rd=z=>/PUJ|SDQ|STI|POP|LRM/.test(z||'');if(a.length>1){if(rd(a[1])&&!rd(a[0]))lle||=x[1]+x[2];if(rd(a[0])&&!rd(a[1]))sal||=x[1]+x[2]}})}
- const H=docs.filter(d=>d.tipo==='hotel'),h=H.find(d=>d.fecha&&d.hasta)||H[0],una=fn=>H.map(fn).find(Boolean)||'',dir=una(d=>[...(d.texto||'').matchAll(/direcci[oó]n\s*:?\s*([^\n]{6,90})/gi)].map(m=>m[1].trim()).find(x=>/\d/.test(x)&&!/@|correo|electr[oó]nic|e-?mail|https?:|^ip\b/i.test(x))),V=docs.filter(d=>['vuelo','embarque'].includes(d.tipo));
+ const H=docs.filter(d=>d.tipo==='hotel'),h=H.find(d=>d.fecha&&d.hasta)||H[0],una=fn=>H.map(fn).find(Boolean)||'',dir=una(direccion),V=docs.filter(d=>['vuelo','embarque'].includes(d.tipo));
  // El día que se deja el país, no el que se llega a casa: mandan los vuelos y, si no se leen, la salida del hotel
  const en=x=>x&&x>=v.ida&&(!v.vuelta||x<=v.vuelta)?x:'',e=estadia(V),llega=en(e?.lle.llega)||en(h?.fecha)||v.ida,deja=en(e?.sal.sale)||h?.hasta>llega&&en(h.hasta)||v.vuelta;
  return{viaje:[['Código de reserva del vuelo',V.map(codigo).find(Boolean)||''],['Fecha de llegada',f(llega)],...(e?.ori?[['Vuelo de origen, el primero que tomás',e.ori.num]]:[]),['Vuelo de llegada al país',lle||e?.lle.num||''],['Fecha de salida del país',f(deja)],['Vuelo que sale del país',sal||e?.sal.num||''],['Alojamiento',nombreHotel(H)||una(d=>d.titulo)],['Dirección',dir],['Código de reserva del hotel',una(codigo)]],gente:P}}
