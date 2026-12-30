@@ -20,6 +20,7 @@ let renueva=null;
 async function pase(){if(!ses)throw new Falla('entrá de nuevo a tu cuenta','sesion');if(Date.now()<ses.exp)return ses.acc;const s=ses;
  renueva??=(async()=>{try{const j=await auth('token?grant_type=refresh_token',{refresh_token:s.ref});if(ses!==s)throw new Falla('se cerró la app','cerrada');tomar(j,s.mail);await avisar(sesion())}catch(e){if(e.codigo!=='red'&&e.codigo!=='cerrada'&&!(+e.codigo>=429))throw new Falla('entrá de nuevo a tu cuenta','sesion');throw e}finally{renueva=null}})();await renueva;return ses.acc}
 async function con(r,o={}){for(let i=0;;i++){const t=await pase(),x=await http(r,{...o,headers:{authorization:'Bearer '+t,...o.headers}});if(x.status===401&&!i&&ses){ses.exp=0;continue}if(!x.ok)throw await error(x);return x}}
+export{con};
 // Entra; si la cuenta no existe, la crea. Devuelve 'ok' o 'confirmar'
 export async function entrar(mail,clave,crear=true){mail=mail.trim().toLowerCase();const password=await secreto(mail,clave);try{tomar(await auth('token?grant_type=password',{email:mail,password}),mail);return'ok'}catch(e){
   if(e.codigo==='email_not_confirmed')return'confirmar';if(e.codigo!=='invalid_credentials')throw e;if(!crear)throw new Falla('El mail o la clave no coinciden con una cuenta.','clave');
