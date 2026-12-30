@@ -321,7 +321,7 @@ dosToques($('rrem'),async()=>{const o=restaura;if(!o||!$('rclave').value)return 
 /* ---------- cuenta en la nube, optativa ---------- */
 let nt,conSes=false,cuenta=false,subiendo=false,otra=false,sucio=false,primera=false,nubeDice='';
 const guardarSesion=async s=>{if(!llave)return;const x=s&&await cj(s);await escribir(t=>{if(x)t('meta').put(x,'nube');else{t('meta').delete('nube');t('meta').delete('nubeb')}})};
-const NUBEMETA=['sal','prueba','viaje','reglas','vistas'],par=k=>{const i=k.indexOf('/');return[k.slice(0,i),k.slice(i+1)]};
+const NUBEMETA=['sal','prueba','viaje','reglas','vistas','ia'],par=k=>{const i=k.indexOf('/');return[k.slice(0,i),k.slice(i+1)]};
 const aparato=ll=>({sigue:()=>llave===ll&&!!nube.sesion(),base:async()=>({...await get('meta','nubeb')}),guardarBase:b=>new Promise((s,n)=>{const t=db.transaction('meta','readwrite');t.oncomplete=s;t.onerror=()=>n(t.error);t.objectStore('meta').put(b,'nubeb')}),leer:k=>get(...par(k)),
  marcas:async()=>{const m=new Map;for(const k of NUBEMETA){const x=await get('meta',k);if(x)m.set('meta/'+k,nube.marca(x))}const ej=new Set(docs.filter(d=>d.ej).map(d=>d.id));for(const t of['docs','files'])await new Promise((s,n)=>{const r=db.transaction(t).objectStore(t).openCursor();r.onerror=()=>n(r.error);r.onsuccess=()=>{const c=r.result;if(!c)return s();if(!ej.has(c.key.split('/')[0]))m.set(t+'/'+c.key,nube.marca(c.value));c.continue()}});return m},
  // Solo escribe si acá no cambió mientras bajaba
@@ -329,7 +329,7 @@ const aparato=ll=>({sigue:()=>llave===ll&&!!nube.sesion(),base:async()=>({...awa
 function nubePronto(ms=4000){clearTimeout(nt);if(llave&&nube.sesion())nt=setTimeout(nubeYa,ms)}
 // Un tipo que esta versión no conoce, guardado por una más nueva: se muestra igual
 const conocido=d=>TIPOS[d.tipo]?d:{...d,tipo:'otro'};
-async function recargar(){const vj=await get('meta','viaje'),rj=await get('meta','reglas'),L=[];for(const[,x]of await todo('docs'))L.push(conocido(await dj(x)));if(L.some(d=>!d.ej&&d.mot&&(d.cl||0)<CLASE))porRepasar=true;const vv=await get('meta','vistas');vistas=vv?await dj(vv):[];viaje=limpio(vj?await dj(vj):null);reglas=rj?await dj(rj):[];docs=L}
+async function recargar(){const vj=await get('meta','viaje'),rj=await get('meta','reglas'),L=[];for(const[,x]of await todo('docs'))L.push(conocido(await dj(x)));if(L.some(d=>!d.ej&&d.mot&&(d.cl||0)<CLASE))porRepasar=true;const vv=await get('meta','vistas');vistas=vv?await dj(vv):[];const kj=await get('meta','ia');motor=kj?await dj(kj):null;pintarMotor();viaje=limpio(vj?await dj(vj):null);reglas=rj?await dj(rj):[];docs=L}
 /* ---------- compartir para ver ---------- */
 // Cada vista es un recorte del viaje: todos (*) o algunos viajeros. Cada QR o enlace abre un teléfono
 const TODOS='*',nomV=p=>p.split(' ')[0],deV=v=>v.p===TODOS?viaje.viajeros:v.p.split('|').filter(p=>gentes(viaje).includes(p));let vistas=[],publicando=false,elegidos=[];const guardarVistas=async()=>{const x=await cj(vistas);await escribir(s=>s('meta').put(x,'vistas'))};
@@ -405,11 +405,11 @@ async function preguntarIA(q){const L=docs.filter(d=>d.tipo&&!deOtro(d)&&ia.envi
 function abrirIA(){const h=!!motor?.clave;$('i-clave').value='';pideClave(!h);$('i-per').checked=!!motor?.personales;$('i-tope').value=motor?.tope??5;$('i-esta').hidden=!h;$('i-gasto').textContent=h?`Gasto estimado: ${usd(motor.gasto)} de ${usd(motor.tope)}. El real figura en tu cuenta de Claude.`:'';$('i-off').hidden=!h;$('i-ok').textContent=h?'Guardar cambios':'Probar la clave y conectar';$('iaconf').showModal();$('iaconf').scrollTop=0}
 // Con la clave ya puesta no se muestra el campo: para cambiarla hay que pedirlo
 const pideClave=v=>{$('i-lab').hidden=$('i-pasos').hidden=!v;$('i-pasos').open=v;$('i-clave').required=v};
-const pintarMotor=()=>{const h=!!motor?.clave;$('iab1').innerHTML=h?'<span class="si">✓</span> Inteligencia artificial: conectada':'Inteligencia artificial: sin conectar en este aparato'};
+const pintarMotor=()=>{const h=!!motor?.clave;$('iab1').innerHTML=h?'<span class="si">✓</span> Inteligencia artificial: conectada':'Inteligencia artificial: sin conectar'};
 $('i-cambia').onclick=()=>{pideClave(true);$('i-pasos').open=false;$('i-ok').textContent='Probar la clave nueva y cambiarla';$('i-clave').focus()};
 $('i-prueba').onclick=async e=>{const b=e.target;if(!navigator.onLine)return di('Para probar la conexión hace falta señal.');b.disabled=true;b.textContent='Probando…';try{await ia.probar(motor.clave);di('La IA responde bien.')}catch(x){di(ia.motivo(x),7000)}b.disabled=false;b.textContent='Probar la conexión'};
-$('iaform').onsubmit=async e=>{e.preventDefault();const c=$('i-clave').value.trim()||motor?.clave,t=+$('i-tope').value,b=$('i-ok');if(!/^sk-ant-\S{20,}$/.test(c||''))return di('Esa clave no parece correcta. Empieza con sk-ant-');if(!(t>0))return di('Poné un tope mayor que cero.');if(!navigator.onLine)return di('Para probar la clave hace falta señal.');b.disabled=true;try{await ia.probar(c);await guardarMotor({clave:c,on:true,personales:$('i-per').checked,tope:t,gasto:motor?.gasto||0});$('i-clave').value='';$('iaconf').close();$('ajustes').close();pintar();di('Listo: la IA está conectada.')}catch(x){di(ia.motivo(x),7000)}b.disabled=false};
-$('i-x').onclick=()=>$('iaconf').close();$('iab1').onclick=abrirIA;$('i-off').onclick=async()=>{await guardarMotor(null);ia.olvidar();$('iaconf').close();pintar();di('Apagada. Borré la clave de este teléfono.')};
+$('iaform').onsubmit=async e=>{e.preventDefault();const c=$('i-clave').value.trim()||motor?.clave,t=+$('i-tope').value,b=$('i-ok');if(!/^sk-ant-\S{20,}$/.test(c||''))return di('Esa clave no parece correcta. Empieza con sk-ant-');if(!(t>0))return di('Poné un tope mayor que cero.');if(!navigator.onLine)return di('Para probar la clave hace falta señal.');b.disabled=true;try{await ia.probar(c);await guardarMotor({clave:c,on:true,personales:$('i-per').checked,tope:t,gasto:motor?.gasto||0});$('i-clave').value='';$('iaconf').close();$('ajustes').close();pintar();di(nube.sesion()?'Listo: la IA queda conectada en todos tus aparatos.':'Listo: la IA está conectada.')}catch(x){di(ia.motivo(x),7000)}b.disabled=false};
+$('i-x').onclick=()=>$('iaconf').close();$('iab1').onclick=abrirIA;$('i-off').onclick=async()=>{await guardarMotor(null);ia.olvidar();$('iaconf').close();pintar();di(nube.sesion()?'Apagada en todos tus aparatos.':'Apagada. Borré la clave de este teléfono.')};
 $('iab').onclick=e=>{if(e.target.closest('#ialeer'))leerConIA(porLeer())};
 /* ---------- Gmail ---------- */
 let aviso=gm.recibirPase();
@@ -491,7 +491,7 @@ $('ylink').onsubmit=async e=>{e.preventDefault();const h=$('ylk').value.trim().m
 $('sax').onclick=()=>$('salir').close();dosToques($('sasi'),async()=>{await olvidarInv();location.reload()});
 addEventListener('hashchange',()=>{if(location.hash.split('.').length>2)location.reload()});addEventListener('online',traerInv);document.addEventListener('visibilitychange',()=>{if(!document.hidden)traerInv()});setInterval(()=>{if(!document.hidden&&navigator.onLine)traerInv()},45000);
 /* ---------- arranque y estado sin señal ---------- */
-const VERSION=50;$('version').textContent=`Versión ${VERSION}, en ${location.host}`;
+const VERSION=51;$('version').textContent=`Versión ${VERSION}, en ${location.host}`;
 const senal=(t,ok)=>{for(const x of document.querySelectorAll('.senal')){x.textContent=t;x.classList.toggle('mal',!ok)}};
 const habia=!!navigator.serviceWorker?.controller;navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(habia&&!llave&&!inv&&!$('cl').value&&!document.querySelector('dialog[open]'))return location.reload();if(habia)$('actua').hidden=false});$('actua').onclick=()=>location.reload();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})});
 async function offline(){try{if(!('serviceWorker'in navigator))throw 0;senal('Preparando para usar sin señal…',true);await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;senal('Lista para usar sin señal',true)}catch{senal(navigator.serviceWorker?.controller?'Lista para usar sin señal':'Versión de prueba: necesita señal para abrirse',!!navigator.serviceWorker?.controller)}}
