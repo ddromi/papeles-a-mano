@@ -1,5 +1,5 @@
 // Cuenta en la nube, optativa. Sube y baja solo lo que ya está cifrado en el aparato: el servidor nunca recibe la clave ni puede abrir un papel.
-export const CONF={url:'',key:''};
+export const CONF={url:'https://awzobznrknivdzvkglzk.supabase.co',key:'sb_publishable_zvA_KUG2l5ErWlNHzkWvyQ_NOa5fbjD'};
 export const activa=()=>!!CONF.url;
 const te=new TextEncoder,a64=u=>{let s='';const b=new Uint8Array(u);for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)},de64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt());
 export const marca=o=>a64(o instanceof Uint8Array?o:o.iv).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -50,5 +50,7 @@ export async function sincronizar(L,avance=()=>{}){const R=await indice(),l=awai
   await grupo(baja.filter(k=>orden(k)===et),async k=>{const f=R.get(k),x=f&&!f.borrado?await bajar(k,f):null;sigue();if(await L.poner(k,x?.o||null,l.get(k)||'')){if(x)base[k]=x.m;else delete base[k];baje++}})}}
  finally{if(L.sigue())await L.guardarBase(base)}
  return{subi:sube.length,baje}}
-// Borra los papeles de la nube y la cuenta. Lo que está en el aparato no se toca
-export async function borrarTodo(){const R=await indice();for(const[k,f]of R)if(k.startsWith('files/')&&f.marca)await con(objeto(f.marca),{method:'DELETE'}).catch(e=>{if(+e.codigo!==404&&e.codigo!=='not_found')throw e});await con('/rest/v1/papeles?k=neq.',{method:'DELETE'});await con('/rest/v1/rpc/borrar_cuenta',{method:'POST',headers:JS,body:'{}'});ses=null}
+// Borra los papeles de la nube y la cuenta. Primero la cierra, para que ningún otro aparato vuelva a subir; borra lo que haya de verdad, no lo que diga el índice. Lo que está en el aparato no se toca
+export async function borrarTodo(){const rpc=f=>con('/rest/v1/rpc/'+f,{method:'POST',headers:JS,body:'{}'});await rpc('cerrar_cuenta');
+ for(let i=0;;i++){const l=await(await con('/storage/v1/object/list/papeles',{method:'POST',headers:JS,body:JSON.stringify({prefix:ses.uid,limit:500,offset:0})})).json();if(!l.length)break;if(i>40)throw new Falla('quedaron archivos sin borrar; probá de nuevo','resto');await con('/storage/v1/object/papeles',{method:'DELETE',headers:JS,body:JSON.stringify({prefixes:l.map(x=>ses.uid+'/'+x.name)})})}
+ await con('/rest/v1/papeles?k=neq.',{method:'DELETE'});await rpc('borrar_cuenta');ses=null}
