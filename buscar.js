@@ -94,6 +94,9 @@ function vencDni(texto,hoy){const h=iso(hoy),r={vence:'',nac:''},z=texto.toUpper
  for(const m of z.matchAll(/[MFX<](\d{6})(\d)[A-Z]{3}</g))if(cd(m[1])===+m[2])r.vence=y6(m[1],0,hoy);
  const t=norm(texto).replace(/(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z|!]?\W{0,3}[a-z]{3,4}\W{0,2}((?:19|20)\d\d)/g,'$1 $2 $3'),f=fechas(t,hoy).filter(x=>t.includes(x.slice(0,4))||t.includes(x.slice(8)+'/'+x.slice(5,7)+'/'+x.slice(2,4)));
  if(!r.vence&&f.at(-1)>h)r.vence=f.at(-1);if(f.length>1&&f[0]<h)r.nac=f[0];return r}
+// Última revisión, por encima de lo enseñado y de la IA: un pasaje no es un documento, y la partida es del menor aunque solo se lea el nombre de la madre
+export function coherente(r,texto,ninos,hoy){const t=norm(texto||'');if(['pasaporte','dni','menor'].includes(r.tipo)&&AEREO.test(t)&&/codigo de reserva|n\S{0,8} de orden|itinerario|itinerary|booking reference|informacion de tu pasaje/.test(t)&&/vuelo|flight/.test(t)&&!mrz(texto,hoy))r={...r,tipo:'vuelo',titulo:'',de:'',vence:'',seguro:true,fecha:r.fecha||(r.fechas||[]).find(f=>f>=iso(hoy))||''};
+ if(r.tipo==='menor'&&ninos.length&&!ninos.includes(r.de)){const n=ninos.filter(p=>nombra(texto||'',p)),q=ninos.length===1?ninos[0]:n.length===1?n[0]:'';r={...r,de:q,seguro:!!q&&r.seguro}}return r}
 export function reconocer(texto,archivo,gente,hoy,{cod=null,ctx='',menores=[],viaje=false,reglas=[]}={}){
  const t=arreglar(norm(texto)),pt=puntuar(t),pa=puntuar(norm(archivo).replace(/[_\-.()]/g,' ').replace(/boardingpass/,'boarding pass')),pc=puntuar(norm(ctx));
  for(const k in pt)pt[k]+=Math.min(4,pa[k])*.8+Math.min(5,pc[k])*.7;
