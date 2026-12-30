@@ -1,7 +1,7 @@
 // Compara lo guardado con el viaje que confirmó la persona. Funciones puras, sin red.
 // No afirma requisitos migratorios: solo marca huecos y manda a la fuente oficial.
-import{iso,mas,mrz,nombra,norm,persona,eticketDO}from'./buscar.js';
-import{cuantos,leerPago,deReserva,empresa,tramos,destino,vuelosDe}from'./reservas.js';
+import{iso,mas,mrz,nombra,norm,persona,eticketDO,tasaLima}from'./buscar.js';
+import{cuantos,leerPago,deReserva,empresa,tramos,destino,vuelosDe,conexionesLima}from'./reservas.js';
 const F=s=>new Date(s+'T12:00'),lindo=s=>F(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'}).replace(/,/g,''),sig=(s,n)=>iso(mas(F(s),n));
 export const OFICIAL='https://www.argentina.gob.ar/interior/migraciones';
 export function proponer(docs,yo){let g=[...new Set([yo,...docs.filter(d=>!d.foto).map(d=>d.de)])].filter(persona);const pal=s=>norm(s).split(/\s+/);g=g.filter(x=>!g.some(y=>y!==x&&pal(y).length>pal(x).length&&pal(x).every(w=>pal(y).includes(w))));const jefe=g.find(x=>pal(yo).every(w=>pal(x).includes(w)))||yo||g[0]||'';g.sort((a,b)=>(b===jefe)-(a===jefe));const v=docs.filter(d=>!d.foto&&['vuelo','embarque'].includes(d.tipo)).flatMap(d=>d.fechas?.length?d.fechas:[d.fecha]).filter(Boolean).sort(),h=docs.filter(d=>!d.foto&&d.tipo==='hotel').flatMap(d=>[d.fecha,d.hasta]).filter(Boolean).sort(),t=v.length>1&&v[0]!==v.at(-1)?v:[...v,...h].sort();
@@ -16,7 +16,7 @@ const SIEMPRE=['pasaporte','dni','menor','otro','pago'];
 export const delViaje=(d,v)=>{if(!v.ida||SIEMPRE.includes(d.tipo))return true;const x=[d.fecha,d.hasta,...(d.fechas||[])].filter(Boolean);return!x.length||x.some(z=>z>=sig(v.ida,-3))};
 export const ETICKET='https://eticket.migracion.gob.do/';
 export const dominicana=(docs,v)=>/punta cana|dominicana|bavaro/.test(norm(v.nombre+' '+docs.filter(d=>d.tipo==='hotel').map(d=>d.texto).join(' ')));
-const COMUN=['hotel','traslado','auto','estacionamiento','entrada','pago','factura'];
+const COMUN=['hotel','traslado','auto','estacionamiento','entrada','pago','factura','tasa'];
 // Lo que alguien compró por su cuenta: no se reclama ni se cuenta en las reservas del grupo
 export const aparte=(v,p,k)=>!!v?.aparte?.[p]?.includes(k);
 const van=(v,k)=>v.viajeros.filter(p=>!aparte(v,p,k));
@@ -36,6 +36,8 @@ export function porDocumento(l,docs,v){const m=new Map;for(const x of l){const c
   // Un mismo pasaje para todos: el check-in se hace una sola vez
   const R=g.b==='emb'&&ps.length>1?docs.filter(d=>d.tipo==='vuelo'&&(cubre(d,v)||ps.every(p=>figura(d,p,docs)))):[];
   return{...g,ps,sub:[g.f?`Vuelo ${g.vu?g.vu[1]+', ':'del '}${lindo(g.f)}${g.vu?' '+g.vu[2]:''}`:'',ps.length?todos?`Falta a los ${ps.length}`:'Falta a '+(ps.length>1?`${ps.length} de ${v.viajeros.length}`:ps[0]):g.b==='eticket'?'Uno solo para todos':''].filter(Boolean).join('. '),junto:g.b==='eticket'?'Se completa una sola vez para toda la familia, hasta 7 personas.':R.length?'Van en la misma reserva: se hace una sola vez para todos.':'',igual:g.b==='emb'||g.l.every(x=>x.d===g.l[0].d)}})}
+// Tasas de Lima: por cada conexión, cuántas se pagaron. El mismo comprobante puede estar en PDF y en imágenes: no se suma dos veces
+export function tasas(todos,v){const D=todos.filter(d=>!d.foto&&delViaje(d,v)),P=D.filter(d=>d.tipo==='tasa').map(d=>({d,...tasaLima(d.texto)})),n=van(v,'vuelo').length,C=conexionesLima(D);return C.map(x=>{const l=P.filter(p=>C.some(c=>c.num===p.vuelo)?p.vuelo===x.num&&(!p.fecha||p.fecha===x.sale):p.fecha===x.sale);return{...x,n,hay:Math.min(n,Math.max(0,l.filter(p=>p.n<2).length,...l.map(p=>p.n))),docs:l.map(p=>p.d)}})}
 export function faltantes(todos,v,hoy){
  if(!v)return[];const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),r=[],add=(k,t,nivel='falta',link)=>r.push({k,t,nivel,link});
  const de=(p,ts)=>docs.filter(d=>ts.includes(d.tipo)&&(d.de===p||figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),dice=d=>v.viajeros.filter(p=>d.de===p||figura(d,p,docs)),
@@ -71,7 +73,8 @@ export function faltantes(todos,v,hoy){
  // Cantidad de personas de cada reserva contra las que van en esa compra
  const cont=(tipo,k,n)=>{const m=new Map;for(const d of docs.filter(d=>d.tipo===tipo)){const c=cuantos(d);if(!c)continue;const q=tipo==='vuelo'?(norm(d.texto).match(/(?:reserva|localizador|pnr|booking(?: code)?)\W{0,8}([a-z0-9]{6})\b/)||[])[1]||'':'';m.set(q,Math.max(m.get(q)||0,c))}if(!m.size)return;const hay=[...m.values()].reduce((a,b)=>a+b,0),son=van(v,k).length;
   if(hay<son)add(`cant|${tipo}|${hay}-${son}`,`${n} es para ${hay} y en el viaje van ${son} con esa compra. Si alguien lo compró aparte, marcalo en “Editar viaje”`,tipo==='vuelo'?'falta':'revisar');else if(hay>son)add(`cant|${tipo}|${hay}-${son}`,`${n} es para ${hay} y cargaste ${son}. ¿Viaja alguien más? Podés sumarlo al viaje`,'revisar')};
- if(docs.some(d=>['vuelo','embarque'].includes(d.tipo)&&/\blima\b|\blim\b/.test(norm(d.texto)))&&!/\blima\b|\bperu\b/.test(norm(v.nombre)))add('tuua','La escala en Lima tiene una tasa de conexión que suele no estar en el pasaje','revisar');
+ const K=tasas(docs,v),algo=docs.some(d=>d.tipo==='tasa');if(K.length&&(algo||!v.ignorar?.includes('tuua')))for(const x of K.filter(x=>x.hay<x.n))add('tuua|'+x.num,`${x.hay?`Tenés ${x.hay} de ${x.n} pagos`:`Falta pagar la de los ${x.n}`} para el ${x.num} del ${lindo(x.sale)}, ${x.hs}`,algo?'falta':'revisar');
+ if(!K.length&&!algo&&docs.some(d=>['vuelo','embarque'].includes(d.tipo)&&/\blima\b|\blim\b/.test(norm(d.texto)))&&!/\blima\b|\bperu\b/.test(norm(v.nombre)))add('tuua','La escala en Lima tiene una tasa de conexión que suele no estar en el pasaje','revisar');
  if(v.avion&&!r.some(x=>x.k.startsWith('vuelo|')))cont('vuelo','vuelo','La reserva de vuelo');if(v.hotel)cont('hotel','hotel','El hotel');cont('traslado','traslado','El traslado');
  // Hotel y traslado contra las fechas de los vuelos
  if(T){const h=docs.filter(d=>d.tipo==='hotel'&&d.fecha&&d.hasta);if(h.length){const a=h.map(d=>d.fecha).sort()[0],z=h.map(d=>d.hasta).sort().at(-1);if(a!==T.llega&&a!==sig(T.llega,1))add('hv|'+a+T.llega,`El hotel empieza el ${lindo(a)} y el vuelo de ida es el ${lindo(T.llega)}`,'revisar');if(z!==T.vuelve&&z!==sig(T.vuelve,-1))add('hv|'+z+T.vuelve,`El hotel termina el ${lindo(z)} y el vuelo de vuelta es el ${lindo(T.vuelve)}`,'revisar')}

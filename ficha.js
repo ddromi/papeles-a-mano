@@ -1,5 +1,5 @@
 // Resume lo ya leído de una reserva y pone nombre a cada parte. Funciones puras: lo que no se lee con claridad queda vacío.
-import{norm,TIPOS,eticketDO}from'./buscar.js';
+import{norm,TIPOS,eticketDO,tasaLima}from'./buscar.js';
 import{copiaWeb}from'./grupos.js';
 import{leerPago,cuantos}from'./reservas.js';
 const f=s=>s?s.split('-').reverse().join('/'):'',una=(g,fn)=>{for(const d of g){const x=fn(d);if(x)return x}return''};
@@ -12,7 +12,7 @@ export function nombreParte(d){const n=norm(d.texto||''),c=n.slice(0,1200);
  if(d.tipo==='visa'&&eticketDO(d.texto))return copiaWeb(d)?'Copia impresa de la página':'Formulario completo';
  if(d.cod?.tipo==='estacionamiento')return'Código QR para salir';if(d.tipo==='factura')return'Factura';
  if(d.tipo==='hotel'){const conf=/reserva[\s\S]{0,30}confirmad|confirmacion de (?:la )?reserva|booking confirm|reservation confirm/.test(c);if(total(d)&&(conf||/resumen de (?:la reserva|precio)/.test(n)))return'Reserva con el precio';if(conf)return'Reserva confirmada';if(/politicas?|condiciones|terms/.test(c))return'Condiciones';if(codigo(d))return'Reserva';return'Otra hoja del hotel'}
- if(d.tipo==='estacionamiento'||d.tipo==='auto')return'Reserva';if(d.tipo==='vuelo')return'Pasaje';if(d.tipo==='traslado')return'Reserva del traslado';return TIPOS[d.tipo]?.n||'Otro papel'}
+ if(d.tipo==='tasa')return'Comprobante completo';if(d.tipo==='estacionamiento'||d.tipo==='auto')return'Reserva';if(d.tipo==='vuelo')return'Pasaje';if(d.tipo==='traslado')return'Reserva del traslado';return TIPOS[d.tipo]?.n||'Otro papel'}
 // Nombre del hotel, tal como figura en sus papeles
 const PAL='[A-ZÁÉÍÓÚÑ][\\wáéíóúñü\'’&]*',TIPOH='(?:Resort|RESORT|Hotel|HOTEL|Inn|INN|Suites|SUITES|Hostel|HOSTEL|Apart|APART)',LARGO=new RegExp(`\\b(?:Hotel |HOTEL )?(?:${PAL} ){1,5}${TIPOH}\\b(?: (?:&|and|y|AND|Y) (?:Spa|SPA|Casino|CASINO))?`),CORTO=new RegExp(`\\b(?:Hotel|HOTEL) ${PAL}(?: ${PAL}){0,4}`);
 export const nombreHotel=g=>{const h=g.filter(d=>d.tipo==='hotel').map(d=>(d.texto||'').replace(/[^\S\n]+/g,' '));return(una(h,t=>t.match(LARGO)?.[0])||una(h,t=>t.match(CORTO)?.[0])).trim()};
@@ -20,8 +20,9 @@ export const detalle=d=>{if(d.tipo==='pago'){const p=leerPago(d.texto);return[p.
 // Los datos que se piden en un mostrador
 export function resumen(g){const h=g.filter(d=>!['pago','factura','otro'].includes(d.tipo)),d=h[0]||g[0],R=[],pon=(t,v)=>v&&R.push([t,v]);
  const E=una(g,x=>x.tipo==='visa'&&eticketDO(x.texto));if(E){for(const x of E){const q=x.que==='entrada'?'Entrada':'Salida';pon('Código de '+q.toLowerCase(),x.cod);pon(q,[x.vuelo,f(x.fecha)].filter(Boolean).join(', '))}return R}
+ const K=g[0].tipo==='tasa'&&tasaLima(g[0].texto);if(K){pon('Vuelo',K.vuelo);pon('Fecha',f(K.fecha));return R}
  pon('Código de reserva',una(h,codigo));
  if(d.tipo==='hotel'){pon('Entrada',f(una(h,x=>x.fecha)));pon('Salida',f(una(h,x=>x.hasta)));const n=una(h,cuantos);pon('Personas',n?String(n):'');pon('Precio total',una(h,total))}
  const p=g.filter(x=>x.tipo==='pago').map(x=>leerPago(x.texto)).filter(x=>x.si&&x.monto);pon(p.length>1?'Pagos aprobados':'Pago aprobado',p.map(x=>x.monto).join(' y '));return R}
 // Se abre la ficha antes que el papel cuando hay algo para elegir. Embarque y documentos se abren directo
-export const conFicha=g=>g[0].tipo==='hotel'||g[0].tipo==='visa'&&!!eticketDO(g[0].texto)||g.length>1&&g.some(d=>['hotel','traslado','estacionamiento','vuelo','auto'].includes(d.tipo));
+export const conFicha=g=>['hotel','tasa'].includes(g[0].tipo)||g[0].tipo==='visa'&&!!eticketDO(g[0].texto)||g.length>1&&g.some(d=>['hotel','traslado','estacionamiento','vuelo','auto'].includes(d.tipo));

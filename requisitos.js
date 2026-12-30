@@ -1,17 +1,19 @@
 // Qué pide cada país del itinerario. Solo lo que tiene fuente; revisado el 29/12/2026. Lo no verificado se dice.
 import{norm,iso}from'./buscar.js';
-import{delViaje,ETICKET}from'./faltantes.js';
-export const REVISADO='29/12/2026',TUUA='https://pagotuua.lima-airport.com';
+import{delViaje,ETICKET,tasas}from'./faltantes.js';
+export const REVISADO='30/12/2026',TUUA='https://pagotuua.lima-airport.com';
 const DOM='https://es.godominicanrepublic.com/planea-tu-viaje/requisitos-de-viaje';
 // [país, cómo aparece en un pasaje]
 const PAIS={PE:['Perú',/\b(lim|cuz|lima|cusco)\b/],DO:['República Dominicana',/\b(puj|sdq|sti|pop|punta cana|santo domingo)\b/],CL:['Chile',/\b(scl|santiago de chile)\b/],PA:['Panamá',/\b(pty|tocumen|ciudad de panama)\b/],CO:['Colombia',/\b(bog|bogota|ctg|mde)\b/],BR:['Brasil',/\b(gru|gig|fln|sao paulo|guarulhos|rio de janeiro|florianopolis)\b/],US:['Estados Unidos',/\b(mia|jfk|mco|miami|nueva york|new york|orlando)\b/],MX:['México',/\b(cun|mex|cancun|ciudad de mexico)\b/],ES:['España',/\b(mad|bcn|madrid|barcelona)\b/],UY:['Uruguay',/\b(mvd|montevideo|punta del este)\b/],PY:['Paraguay',/\b(asu|asuncion)\b/],BO:['Bolivia',/\b(vvi|lpb)\b/]};
 export function paises(todos,v){if(!v?.exterior)return[];const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),T=l=>norm(docs.filter(d=>l.includes(d.tipo)).map(d=>d.texto+' '+(d.titulo||'')).join(' \n ')),vu=T(['vuelo','embarque']),es=norm(v.nombre)+' \n '+T(['hotel']);
  const des=Object.keys(PAIS).filter(k=>PAIS[k][1].test(norm(v.nombre))),d2=des.length?des:Object.keys(PAIS).filter(k=>PAIS[k][1].test(es)).slice(0,1);
  return[...Object.keys(PAIS).filter(k=>PAIS[k][1].test(vu)&&!d2.includes(k)).map(k=>({k,n:PAIS[k][0],escala:true})),...d2.map(k=>({k,n:PAIS[k][0],escala:false}))]}
-const L=(t,u)=>({t,u});
+const L=(t,u)=>({t,u}),dia=s=>s.split('-').reverse().slice(0,2).join('/');
+// Los papeles que se muestran en cada país
+export function delPais(k,todos,v){const D=todos.filter(d=>!d.foto&&delViaje(d,v)),sale=k==='PE'?/^LIM a/:k==='DO'?/^(PUJ|SDQ|STI|POP|LRM) a/:null,t=k==='PE'?['tasa']:k==='DO'?['visa','hotel','traslado','entrada']:[],O=['visa','tasa','embarque','hotel','traslado','entrada'];return D.filter(d=>t.includes(d.tipo)||d.tipo==='embarque'&&sale?.test(d.cod?.titulo||d.titulo||'')).sort((a,b)=>O.indexOf(a.tipo)-O.indexOf(b.tipo)||(a.fecha||'9').localeCompare(b.fecha||'9'))}
 export function requisitos(todos,v){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),fin=v?.vuelta||v?.ida||iso(new Date);
  return paises(todos,v).map(p=>{const r={...p,items:[],l:[]},add=(t,ok,ver)=>r.items.push({t,ok,ver:ok&&ver?.id||''}),un=k=>docs.filter(d=>d.tipo===k).sort((a,b)=>(a.paginas||1)-(b.paginas||1))[0];
-  if(p.k==='PE'&&p.escala){add('Si solo cambiás de avión, no pasás por migraciones. No encontré ningún formulario obligatorio para eso.');add('Lima cobra una tasa por la conexión internacional: cerca de US$ 12 por persona y por escala. Suele no venir en el pasaje.');add('Se paga antes por internet, con tarjeta, o en el aeropuerto. Pagarla antes evita la fila. Confirmá ahí si los menores pagan.');add('No salgas de la zona de conexiones: si pasás migraciones, es otro trámite.');
+  if(p.k==='PE'&&p.escala){add('Si solo cambiás de avión, no pasás por migraciones. No encontré ningún formulario obligatorio para eso.');add('Lima cobra una tasa por cada conexión internacional, cerca de US$ 12 por persona. La pagan todos, también los chicos. Si te cambian el vuelo, el código sigue sirviendo.');for(const x of tasas(docs,v))add(`Tasa de conexión, vuelo ${x.num} del ${dia(x.sale)}: ${x.hay} de ${x.n} pagadas`,x.hay>=x.n,x.docs[0]);add('No salgas de la zona de conexiones: si pasás migraciones, es otro trámite.');
    r.l=[L('Pagar la tasa de Lima',TUUA),L('Guía oficial de Perú','https://cdn.www.gob.pe/uploads/document/file/305936/GUIA_ESENCIAL.PDF')]}
   else if(p.k==='DO'&&!p.escala){const g=v.viajeros.filter(x=>!v.aparte?.[x]?.includes('papeles')),pas=x=>docs.find(d=>d.tipo==='pasaporte'&&d.de===x),mal=g.filter(x=>!pas(x)),corto=g.filter(x=>pas(x)?.vence&&pas(x).vence<fin);
    add(corto.length?`Pasaporte vigente: el de ${corto.join(', ')} vence antes de volver`:mal.length?`Pasaporte de cada viajero. No lo tengo de: ${mal.join(', ')}`:'Pasaporte de cada viajero, vigente durante todo el viaje',!mal.length&&!corto.length);
