@@ -501,7 +501,7 @@ $('ylink').onsubmit=async e=>{e.preventDefault();const h=$('ylk').value.trim().m
 $('sax').onclick=()=>$('salir').close();dosToques($('sasi'),async()=>{await olvidarInv();location.reload()});
 addEventListener('hashchange',()=>{if(location.hash.split('.').length>2)location.reload()});addEventListener('online',traerInv);document.addEventListener('visibilitychange',()=>{if(!document.hidden)traerInv()});setInterval(()=>{if(!document.hidden&&navigator.onLine)traerInv()},45000);
 /* ---------- arranque y estado sin señal ---------- */
-const VERSION=54;$('version').textContent=`Versión ${VERSION}, en ${location.host}`;
+const VERSION=55;$('version').textContent=`Versión ${VERSION}, en ${location.host}`;
 const senal=(t,ok)=>{for(const x of document.querySelectorAll('.senal')){x.textContent=t;x.classList.toggle('mal',!ok)}};
 const habia=!!navigator.serviceWorker?.controller;navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(habia&&!llave&&!inv&&!$('cl').value&&!document.querySelector('dialog[open]'))return location.reload();if(habia)$('actua').hidden=false});$('actua').onclick=()=>location.reload();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})});
 async function offline(){try{if(!('serviceWorker'in navigator))throw 0;senal('Preparando para usar sin señal…',true);await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;senal('Lista para usar sin señal',true)}catch{senal(navigator.serviceWorker?.controller?'Lista para usar sin señal':'Versión de prueba: necesita señal para abrirse',!!navigator.serviceWorker?.controller)}}
