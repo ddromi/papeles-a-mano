@@ -24,14 +24,22 @@ const van=(v,k)=>v.viajeros.filter(p=>!aparte(v,p,k));
 export const enTraslado=v=>[...van(v,'traslado').map(n=>({n})),...(v.soloTraslado||[])];
 // Lo que es de quien viaja por su cuenta: se guarda y se muestra, pero no se mezcla con las reservas del grupo
 const CLASE={vuelo:'vuelo',embarque:'vuelo',tasa:'vuelo',visa:'vuelo',estacionamiento:'vuelo',auto:'vuelo',hotel:'hotel',seguro:'seguro'},TODO=['vuelo','hotel','seguro','papeles'];
-export const ajeno=(d,v)=>{const k=CLASE[d.tipo],E=(v?.soloTraslado||[]).map(x=>x.n),si=k?van(v,k):[];const X=d.aj?.split('|');if(X?.some(p=>E.includes(p)||aparte(v,p,'vuelo')&&van(v,'vuelo').length)||E.includes(d.de))return true;if(!k||!si.length)return false;const no=[...v.viajeros.filter(p=>aparte(v,p,k)),...E];if(d.de)return no.includes(d.de);return no.some(p=>nombra(d.texto,p))&&!si.some(p=>nombra(d.texto,p))};
+const apartado=d=>d.aj&&d.aj!=='-'?d.aj.split('|'):null,PERSONAL=['pasaporte','dni','menor','seguro'];
+export const ajeno=(d,v)=>{const k=CLASE[d.tipo],E=(v?.soloTraslado||[]).map(x=>x.n),si=k?van(v,k):[],X=apartado(d);if(d.aj==='-')return false;// se pasó a mano a lo del grupo
+ if(d.tipo==='traslado')return!!X&&X.every(p=>aparte(v,p,'traslado'));// lo comparten
+ if(PERSONAL.includes(d.tipo)&&v?.viajeros.includes(d.de)&&!(d.tipo==='seguro'&&aparte(v,d.de,'seguro')))return false;if(X?.some(p=>E.includes(p)||aparte(v,p,'vuelo')&&van(v,'vuelo').length)||E.includes(d.de))return true;if(!k||!si.length)return false;const no=[...v.viajeros.filter(p=>aparte(v,p,k)),...E];if(d.de)return no.includes(d.de);return no.some(p=>nombra(d.texto,p))&&!si.some(p=>nombra(d.texto,p))};
 // De quién es un papel: lo que se eligió al importarlo, el nombre asignado o, si no hay, el que figura
-export const esDe=(d,p)=>{const X=d.aj?.split('|');return X&&!X.includes(p)?false:X&&!X.includes(d.de)?true:d.de?d.de===p:nombra(d.texto,p)};
+export const esDe=(d,p)=>{const X=apartado(d);return X&&!X.includes(p)?false:X&&!X.includes(d.de)?true:d.de?d.de===p:nombra(d.texto,p)};
 export const gentes=v=>[...v.viajeros,...(v.soloTraslado||[]).map(x=>x.n).filter(n=>!v.viajeros.includes(n))];
 // El viaje visto con los que solo comparten el traslado como uno más, con todo lo suyo aparte
 export const conTodos=v=>({...v,viajeros:gentes(v),aparte:{...v.aparte,...Object.fromEntries((v.soloTraslado||[]).filter(x=>!v.viajeros.includes(x.n)).map(x=>[x.n,TODO]))},soloTraslado:[]});
 // Papeles que ve cada uno cuando se comparte solo lo suyo: nada de lo que el grupo compró sin él
 export function parte(todos,v0,p){const v=conTodos(v0),k=carpeta(todos,{...v,anfitrion:p},p),A=TODO.some(x=>aparte(v,p,x));return[...k.propios,...k.comun.filter(d=>!A?!ajeno(d,v0):d.tipo==='traslado'&&!aparte(v,p,'traslado')||CLASE[d.tipo]&&(aparte(v,p,CLASE[d.tipo])?esDe(d,p):!ajeno(d,v0))||!!d.aj&&esDe(d,p))]}
+// El viaje de quienes vuelan con otra reserva, armado como uno propio. Quien va en los dos figura en los dos. Null si vuelan todos juntos
+export function otrosDe(v){if(!v)return null;const t=conTodos(v),A=p=>aparte(t,p,'vuelo'),G=[...t.viajeros.filter(p=>A(p)&&!v.viajeros.includes(p)),...v.viajeros.filter(A)],o=v.otros||{};if(!G.length||G.length===t.viajeros.length)return null;const T=p=>aparte(t,p,'traslado');
+ return{nombre:v.nombre,ida:v.ida,vuelta:v.vuelta,avion:v.avion,exterior:v.exterior,hotel:v.hotel,seguro:v.seguro,viajeros:G,anfitrion:G[0],menores:(v.menores||[]).filter(p=>G.includes(p)),aparte:Object.fromEntries(G.filter(T).map(p=>[p,['traslado']])),soloTraslado:t.viajeros.filter(p=>!G.includes(p)&&!T(p)).map(n=>({n})),ignorar:o.ignorar||[],listo:o.listo||[],pagoHotel:o.pagoHotel||[],resueltos:o.resueltos||[],pinHotel:o.pinHotel||v.tramite?.['*']?.pin||'',tramite:v.tramite||{}}}
+// Sus papeles: los de cada uno, lo que comparten y todo lo que quedó apartado
+export const papelesOtros=(todos,v,G)=>{const s=new Set(G.flatMap(p=>parte(todos,v,p)));return todos.filter(d=>s.has(d)||ajeno(d,v))};
 // Qué lleva cada uno por su cuenta y qué va con el grupo
 export function porSuCuenta(todos,v0){if(!v0)return[];const v=conTodos(v0),docs=todos.filter(d=>!d.foto&&delViaje(d,v)),rd=v.exterior&&dominicana(docs,v),lima=docs.some(d=>d.tipo==='tasa')||conexionesLima(docs).length;
  return v.viajeros.map(p=>{const A=k=>aparte(v,p,k),l=[];if(A('vuelo')||A('papeles'))l.push(v.exterior?'Pasaporte vigente':'Documento');if(A('vuelo')){l.push('Pasaje y tarjetas de embarque');if(rd)l.push('E-Ticket dominicano propio, de entrada y de salida');if(lima)l.push('Tasa de Lima, si hace conexión ahí')}if(A('hotel'))l.push('Reserva del hotel');if(v.seguro&&A('seguro'))l.push('Seguro médico');if(A('traslado'))l.push('Traslado');

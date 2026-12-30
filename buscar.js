@@ -27,7 +27,8 @@ export function fechas(t,hoy,suelta=false){
  const x=norm(t),r=[];const add=(y,m,d)=>{y=+y;m=+m;d=+d;if(y<100)y+=2000;const f=new Date(y,m-1,d);if(y>1900&&y<2100&&f.getMonth()===m-1&&f.getDate()===d)r.push(iso(f))};
  for(const m of x.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g))add(m[1],m[2],m[3]);
  for(const m of x.matchAll(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/g))add(m[3],m[2],m[1]);
- for(const m of x.matchAll(/\b(\d{1,2})[\s\-\/.]*(?:de\s+)?([a-z]{3,10})(?:\s?\/\s?[a-z]{3,10})?\.?(?:[\s\-\/,.]*(?:de\s+|del\s+)?(\d{4}|\d{2})\b(?!:|\s*(?:hs|h\b|kg)))?/g)){const k=MES.findIndex(a=>a.includes(m[2]));if(k<0)continue;if(m[3])add(m[3],k+1,m[1]);else{let y=hoy.getFullYear();if(new Date(y,k,+m[1])<mas(hoy,-30))y++;add(y,k+1,m[1])}}
+ // Los minutos de una hora no son un día: "18:30 sáb. 09 ene."
+ for(const m of x.matchAll(/(?<!\d:)\b(\d{1,2})[\s\-\/.]*(?:de\s+)?([a-z]{3,10})(?:\s?\/\s?[a-z]{3,10})?\.?(?:[\s\-\/,.]*(?:de\s+|del\s+)?(\d{4}|\d{2})\b(?!:|\s*(?:hs|h\b|kg)))?/g)){const k=MES.findIndex(a=>a.includes(m[2]));if(k<0)continue;if(m[3])add(m[3],k+1,m[1]);else{let y=hoy.getFullYear();if(new Date(y,k,+m[1])<mas(hoy,-30))y++;add(y,k+1,m[1])}}
  if(suelta)for(const m of x.matchAll(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/g)){let y=hoy.getFullYear();if(new Date(y,m[2]-1,+m[1])<mas(hoy,-30))y++;add(y,m[2],m[1])}
  return[...new Set(r)].sort()}
 const lev=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]};
