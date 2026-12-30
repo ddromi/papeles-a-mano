@@ -5,6 +5,8 @@ export const flojo=p=>!/^\d{6}$/.test(p)?'El PIN tiene 6 números.':/^(\d)\1+$/.
 const delPin=async(p,sal)=>crypto.subtle.deriveKey({name:'PBKDF2',salt:sal,iterations:600000,hash:'SHA-256'},await crypto.subtle.importKey('raw',te.encode(p),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 const delPrf=async s=>crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',s),'AES-GCM',false,['encrypt','decrypt']);
 const cerrar=async(k,t)=>{const iv=azar(12);return{iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,te.encode(t)))}},abrir=async(k,o)=>td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:de(o.iv)},k,de(o.ct)));
+// Quien entró con un enlace vuelve con ese mismo enlace y su PIN desde cualquier navegador: la llave sale de los dos. Reenviado sin el PIN, no abre
+export const delEnlace=async(pin,vista,codigo)=>b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:te.encode(`papeles|${vista}|${codigo}`),iterations:600000,hash:'SHA-256'},await crypto.subtle.importKey('raw',te.encode(pin),'PBKDF2',false,['deriveBits']),256)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 export async function conPin(pin,secreto){const sal=azar(16);return{sal:b64(sal),...await cerrar(await delPin(pin,sal),secreto)}}
 export const abrirPin=async(pin,o)=>abrir(await delPin(pin,de(o.sal)),o);
 export const hayBio=async()=>{try{return!!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch{return false}};
