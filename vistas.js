@@ -14,8 +14,8 @@ export async function invitar(con,v,minutos){const c=azar(18),id=crypto.randomUU
 export const llaves=async(con,v)=>(await con('/rest/v1/vistas_llaves?select=id,usado&vista=eq.'+encodeURIComponent(v.id))).json();
 export const quitar=(con,id)=>con('/rest/v1/vistas_llaves?id=eq.'+encodeURIComponent(id),{method:'DELETE'});
 // Del dueño. con: pedidos con su cuenta. indice.docs[].hojas trae la marca de cada hoja; leer(marca) devuelve la imagen
-export async function publicar(con,v,indice,vence,leer,lista=()=>{}){const k=await abrirClave(v.k),q=encodeURIComponent(v.id),fila={id:v.id,vence,act:new Date().toISOString()},M={...JS,prefer:'resolution=merge-duplicates,return=minimal'};
- const hay=new Set((await(await con(`/rest/v1/vistas_hojas?select=h&vista=eq.${q}`)).json()).map(x=>x.h)),van=new Set(indice.docs.flatMap(d=>d.hojas)),ct=await sellar(k,te.encode(JSON.stringify(indice)));
+export async function publicar(con,v,indice,vence,leer,lista=()=>{},ver=0){const k=await abrirClave(v.k),q=encodeURIComponent(v.id),fila={id:v.id,vence,act:new Date().toISOString(),pub:`${ver}-${Date.now()}`},M={...JS,prefer:'resolution=merge-duplicates,return=minimal'};
+ const hay=new Set((await(await con(`/rest/v1/vistas_hojas?select=h&vista=eq.${q}`)).json()).map(x=>x.h)),van=new Set(indice.docs.flatMap(d=>d.hojas).filter(Boolean)),ct=await sellar(k,te.encode(JSON.stringify(indice)));
  if(!v.firma)await con('/rest/v1/vistas?on_conflict=id',{method:'POST',headers:M,body:JSON.stringify({...fila,ct})});lista();
  for(const h of van)if(!hay.has(h))await con('/rest/v1/vistas_hojas?on_conflict=vista,h',{method:'POST',headers:M,body:JSON.stringify({vista:v.id,h,ct:await sellar(k,await(await leer(h)).arrayBuffer())})});
  await con('/rest/v1/vistas?on_conflict=id',{method:'POST',headers:M,body:JSON.stringify({...fila,ct})});

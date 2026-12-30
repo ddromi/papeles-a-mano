@@ -47,7 +47,17 @@ create trigger revisar_alta before insert on auth.users for each row execute fun
 create table public.vistas(
   id text primary key check(length(id)>=22),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  ct text not null check(length(ct)<2000000), vence timestamptz not null, act timestamptz not null default now());
+  ct text not null check(length(ct)<2000000), vence timestamptz not null, act timestamptz not null default now(), pub text);
+-- Un aparato con la app vieja no pisa lo publicado por uno más nuevo. pub es "versión-momento" y cambia en cada publicación
+create function privado.vista_al_dia() returns trigger language plpgsql set search_path='' as $$
+begin
+  if old.pub is not null and new.ct is distinct from old.ct and (new.pub is not distinct from old.pub or split_part(new.pub,'-',1)::int < split_part(old.pub,'-',1)::int) then
+    raise exception 'version vieja: hay que actualizar la app en este aparato';
+  end if;
+  return new;
+end $$;
+revoke all on function privado.vista_al_dia() from public;
+create trigger vistas_al_dia before update on public.vistas for each row execute function privado.vista_al_dia();
 create index vistas_user on public.vistas(user_id);
 create table public.vistas_hojas(
   vista text not null references public.vistas on delete cascade,
