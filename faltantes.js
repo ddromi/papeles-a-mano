@@ -24,12 +24,14 @@ const van=(v,k)=>v.viajeros.filter(p=>!aparte(v,p,k));
 export const enTraslado=v=>[...van(v,'traslado').map(n=>({n})),...(v.soloTraslado||[])];
 // Lo que es de quien viaja por su cuenta: se guarda y se muestra, pero no se mezcla con las reservas del grupo
 const CLASE={vuelo:'vuelo',embarque:'vuelo',tasa:'vuelo',visa:'vuelo',estacionamiento:'vuelo',auto:'vuelo',hotel:'hotel',seguro:'seguro'},TODO=['vuelo','hotel','seguro','papeles'];
-export const ajeno=(d,v)=>{const k=CLASE[d.tipo],E=(v?.soloTraslado||[]).map(x=>x.n),si=k?van(v,k):[];if(!k||!si.length)return false;const no=[...v.viajeros.filter(p=>aparte(v,p,k)),...E];if(d.de)return no.includes(d.de);return no.some(p=>nombra(d.texto,p))&&!si.some(p=>nombra(d.texto,p))};
+export const ajeno=(d,v)=>{const k=CLASE[d.tipo],E=(v?.soloTraslado||[]).map(x=>x.n),si=k?van(v,k):[];const X=d.aj?.split('|');if(X?.some(p=>E.includes(p)||aparte(v,p,'vuelo')&&van(v,'vuelo').length)||E.includes(d.de))return true;if(!k||!si.length)return false;const no=[...v.viajeros.filter(p=>aparte(v,p,k)),...E];if(d.de)return no.includes(d.de);return no.some(p=>nombra(d.texto,p))&&!si.some(p=>nombra(d.texto,p))};
+// De quién es un papel: lo que se eligió al importarlo, el nombre asignado o, si no hay, el que figura
+export const esDe=(d,p)=>{const X=d.aj?.split('|');return X&&!X.includes(p)?false:X&&!X.includes(d.de)?true:d.de?d.de===p:nombra(d.texto,p)};
 export const gentes=v=>[...v.viajeros,...(v.soloTraslado||[]).map(x=>x.n).filter(n=>!v.viajeros.includes(n))];
 // El viaje visto con los que solo comparten el traslado como uno más, con todo lo suyo aparte
 export const conTodos=v=>({...v,viajeros:gentes(v),aparte:{...v.aparte,...Object.fromEntries((v.soloTraslado||[]).filter(x=>!v.viajeros.includes(x.n)).map(x=>[x.n,TODO]))},soloTraslado:[]});
 // Papeles que ve cada uno cuando se comparte solo lo suyo: nada de lo que el grupo compró sin él
-export function parte(todos,v0,p){const v=conTodos(v0),k=carpeta(todos,{...v,anfitrion:p},p),A=TODO.some(x=>aparte(v,p,x));return[...k.propios,...k.comun.filter(d=>!A?!ajeno(d,v0):d.tipo==='traslado'&&!aparte(v,p,'traslado')||CLASE[d.tipo]&&(aparte(v,p,CLASE[d.tipo])?nombra(d.texto,p):!ajeno(d,v0)))]}
+export function parte(todos,v0,p){const v=conTodos(v0),k=carpeta(todos,{...v,anfitrion:p},p),A=TODO.some(x=>aparte(v,p,x));return[...k.propios,...k.comun.filter(d=>!A?!ajeno(d,v0):d.tipo==='traslado'&&!aparte(v,p,'traslado')||CLASE[d.tipo]&&(aparte(v,p,CLASE[d.tipo])?esDe(d,p):!ajeno(d,v0))||!!d.aj&&esDe(d,p))]}
 // Qué lleva cada uno por su cuenta y qué va con el grupo
 export function porSuCuenta(todos,v0){if(!v0)return[];const v=conTodos(v0),docs=todos.filter(d=>!d.foto&&delViaje(d,v)),rd=v.exterior&&dominicana(docs,v),lima=docs.some(d=>d.tipo==='tasa')||conexionesLima(docs).length;
  return v.viajeros.map(p=>{const A=k=>aparte(v,p,k),l=[];if(A('vuelo')||A('papeles'))l.push(v.exterior?'Pasaporte vigente':'Documento');if(A('vuelo')){l.push('Pasaje y tarjetas de embarque');if(rd)l.push('E-Ticket dominicano propio, de entrada y de salida');if(lima)l.push('Tasa de Lima, si hace conexión ahí')}if(A('hotel'))l.push('Reserva del hotel');if(v.seguro&&A('seguro'))l.push('Seguro médico');if(A('traslado'))l.push('Traslado');
@@ -37,7 +39,7 @@ export function porSuCuenta(todos,v0){if(!v0)return[];const v=conTodos(v0),docs=
 // Una reserva sin nombres alcanza a todos los de esa compra cuando la cantidad coincide justo
 export const cubre=(d,v)=>d.tipo==='vuelo'&&cuantos(d)>1&&cuantos(d)===van(v,'vuelo').length&&!van(v,'vuelo').some((p,i,l)=>nombra(d.texto,p)&&l.filter(q=>nombra(d.texto,q)).length>1);
 // Carpeta de cada viajero. El anfitrión suma lo común y las tarjetas de embarque de todos.
-export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>figura(d,x,docs)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&!(d.tipo==='menor'&&d.de)&&figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),host=p===v.anfitrion;
+export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)&&(!ajeno(d,v)||esDe(d,p))),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>figura(d,x,docs)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&!(d.tipo==='menor'&&d.de)&&figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),host=p===v.anfitrion;
  const PRI=['pasaporte','dni','menor','visa','embarque','vuelo','seguro'],pr=d=>(PRI.indexOf(d.tipo)+1)||99;propios.sort((a,b)=>pr(a)-pr(b));
  return{propios,comun:host?docs.filter(es):[],embarques:host?docs.filter(d=>d.tipo==='embarque'&&!es(d)&&!propios.includes(d)):[]}}
 export const deQuien=(x,p)=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor');

@@ -1,6 +1,6 @@
 // Qué pide cada país del itinerario. Solo lo que tiene fuente; revisado el 29/12/2026. Lo no verificado se dice.
 import{norm,iso}from'./buscar.js';
-import{delViaje,ETICKET,tasas}from'./faltantes.js';
+import{delViaje,ETICKET,tasas,ajeno}from'./faltantes.js';
 export const REVISADO='30/12/2026',TUUA='https://pagotuua.lima-airport.com';
 const DOM='https://es.godominicanrepublic.com/planea-tu-viaje/requisitos-de-viaje';
 // [país, cómo aparece en un pasaje]
@@ -10,7 +10,7 @@ export function paises(todos,v){if(!v?.exterior)return[];const docs=todos.filter
  return[...Object.keys(PAIS).filter(k=>PAIS[k][1].test(vu)&&!d2.includes(k)).map(k=>({k,n:PAIS[k][0],escala:true})),...d2.map(k=>({k,n:PAIS[k][0],escala:false}))]}
 const L=(t,u)=>({t,u}),dia=s=>s.split('-').reverse().slice(0,2).join('/');
 // Los papeles que se muestran en cada país
-export function delPais(k,todos,v){const D=todos.filter(d=>!d.foto&&delViaje(d,v)),sale=k==='PE'?/^LIM a/:k==='DO'?/^(PUJ|SDQ|STI|POP|LRM) a/:null,t=k==='PE'?['tasa']:k==='DO'?['visa','hotel','traslado','entrada']:[],O=['visa','tasa','embarque','hotel','traslado','entrada'];return D.filter(d=>t.includes(d.tipo)||d.tipo==='embarque'&&sale?.test(d.cod?.titulo||d.titulo||'')).sort((a,b)=>O.indexOf(a.tipo)-O.indexOf(b.tipo)||(a.fecha||'9').localeCompare(b.fecha||'9'))}
+export function delPais(k,todos,v){const D=todos.filter(d=>!d.foto&&delViaje(d,v)&&!ajeno(d,v)),sale=k==='PE'?/^LIM a/:k==='DO'?/^(PUJ|SDQ|STI|POP|LRM) a/:null,t=k==='PE'?['tasa']:k==='DO'?['visa','hotel','traslado','entrada']:[],O=['visa','tasa','embarque','hotel','traslado','entrada'];return D.filter(d=>t.includes(d.tipo)||d.tipo==='embarque'&&sale?.test(d.cod?.titulo||d.titulo||'')).sort((a,b)=>O.indexOf(a.tipo)-O.indexOf(b.tipo)||(a.fecha||'9').localeCompare(b.fecha||'9'))}
 export function requisitos(todos,v){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),fin=v?.vuelta||v?.ida||iso(new Date);
  return paises(todos,v).map(p=>{const r={...p,items:[],l:[]},add=(t,ok,ver)=>r.items.push({t,ok,ver:ok&&ver?.id||''}),un=k=>docs.filter(d=>d.tipo===k).sort((a,b)=>(a.paginas||1)-(b.paginas||1))[0];
   if(p.k==='PE'&&p.escala){add('Si solo cambiás de avión, no pasás por migraciones. No encontré ningún formulario obligatorio para eso.');add('Lima cobra una tasa por cada conexión internacional, cerca de US$ 12 por persona. La pagan todos, también los chicos. Si te cambian el vuelo, el código sigue sirviendo.');for(const x of tasas(docs,v))add(`Tasa de conexión, vuelo ${x.num} del ${dia(x.sale)}: ${x.hay} de ${x.n} pagadas`,x.hay>=x.n,x.docs[0]);add('No salgas de la zona de conexiones: si pasás migraciones, es otro trámite.');
