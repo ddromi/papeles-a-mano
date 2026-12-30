@@ -50,6 +50,8 @@ export async function sincronizar(L,avance=()=>{}){const R=await indice(),l=awai
   await grupo(baja.filter(k=>orden(k)===et),async k=>{const f=R.get(k),x=f&&!f.borrado?await bajar(k,f):null;sigue();if(await L.poner(k,x?.o||null,l.get(k)||'')){if(x)base[k]=x.m;else delete base[k];baje++}})}}
  finally{if(L.sigue())await L.guardarBase(base)}
  return{subi:sube.length,baje}}
+// Fecha del último cambio en la nube: alcanza para saber si hay algo nuevo sin comparar todo
+export const ultimo=async()=>(await(await con('/rest/v1/papeles?select=act&order=act.desc&limit=1')).json())[0]?.act||'';
 // Borra los papeles de la nube y la cuenta. Primero la cierra, para que ningún otro aparato vuelva a subir; borra lo que haya de verdad, no lo que diga el índice. Lo que está en el aparato no se toca
 export async function borrarTodo(){const rpc=f=>con('/rest/v1/rpc/'+f,{method:'POST',headers:JS,body:'{}'});await rpc('cerrar_cuenta');
  for(let i=0;;i++){const l=await(await con('/storage/v1/object/list/papeles',{method:'POST',headers:JS,body:JSON.stringify({prefix:ses.uid,limit:500,offset:0})})).json();if(!l.length)break;if(i>40)throw new Falla('quedaron archivos sin borrar; probá de nuevo','resto');await con('/storage/v1/object/papeles',{method:'DELETE',headers:JS,body:JSON.stringify({prefixes:l.map(x=>ses.uid+'/'+x.name)})})}

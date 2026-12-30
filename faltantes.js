@@ -24,6 +24,7 @@ const van=(v,k)=>v.viajeros.filter(p=>!aparte(v,p,k));
 export const cubre=(d,v)=>d.tipo==='vuelo'&&cuantos(d)>1&&cuantos(d)===van(v,'vuelo').length&&!van(v,'vuelo').some((p,i,l)=>nombra(d.texto,p)&&l.filter(q=>nombra(d.texto,q)).length>1);
 // Carpeta de cada viajero. El anfitrión suma lo común y las tarjetas de embarque de todos.
 export function carpeta(todos,v,p){const docs=todos.filter(d=>!d.foto&&delViaje(d,v)),es=d=>COMUN.includes(d.tipo)||!d.de&&!v.viajeros.some(x=>figura(d,x,docs)),propios=docs.filter(d=>!es(d)&&(d.de===p||!['pasaporte','dni'].includes(d.tipo)&&!(d.tipo==='menor'&&d.de)&&figura(d,p,docs)||cubre(d,v)&&!aparte(v,p,'vuelo'))),host=p===v.anfitrion;
+ const PRI=['pasaporte','dni','menor','visa','embarque','vuelo','seguro'],pr=d=>(PRI.indexOf(d.tipo)+1)||99;propios.sort((a,b)=>pr(a)-pr(b));
  return{propios,comun:host?docs.filter(es):[],embarques:host?docs.filter(d=>d.tipo==='embarque'&&!es(d)&&!propios.includes(d)):[]}}
 export const deQuien=(x,p)=>x.t.startsWith(p+':')||x.t.startsWith(p+' es menor');
 export function faltantes(todos,v,hoy){
