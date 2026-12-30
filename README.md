@@ -1,5 +1,7 @@
 # Papeles a mano
 
+Publicada en https://papeles.cumbralia.com
+
 App web personal: guarda papeles de viaje cifrados en el aparato y los trae al pedirlos. No tiene servidor propio.
 
 - `buscar.js`: reconocimiento y buscador, sin red.
