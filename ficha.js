@@ -11,6 +11,9 @@ export function nombreParte(d){const n=norm(d.texto||''),c=n.slice(0,1200);
  if(d.cod?.tipo==='estacionamiento')return'Código QR para salir';if(d.tipo==='factura')return'Factura';
  if(d.tipo==='hotel'){const conf=/reserva[\s\S]{0,30}confirmad|confirmacion de (?:la )?reserva|booking confirm|reservation confirm/.test(c);if(total(d)&&(conf||/resumen de (?:la reserva|precio)/.test(n)))return'Reserva con el precio';if(conf)return'Reserva confirmada';if(/politicas?|condiciones|terms/.test(c))return'Condiciones';if(codigo(d))return'Reserva';return'Otra hoja del hotel'}
  if(d.tipo==='estacionamiento'||d.tipo==='auto')return'Reserva';if(d.tipo==='vuelo')return'Pasaje';if(d.tipo==='traslado')return'Reserva del traslado';return TIPOS[d.tipo]?.n||'Otro papel'}
+// Nombre del hotel, tal como figura en sus papeles
+const PAL='[A-ZÁÉÍÓÚÑ][\\wáéíóúñü\'’&]*',TIPOH='(?:Resort|RESORT|Hotel|HOTEL|Inn|INN|Suites|SUITES|Hostel|HOSTEL|Apart|APART)',LARGO=new RegExp(`\\b(?:Hotel |HOTEL )?(?:${PAL} ){1,5}${TIPOH}\\b(?: (?:&|and|y|AND|Y) (?:Spa|SPA|Casino|CASINO))?`),CORTO=new RegExp(`\\b(?:Hotel|HOTEL) ${PAL}(?: ${PAL}){0,4}`);
+export const nombreHotel=g=>{const h=g.filter(d=>d.tipo==='hotel').map(d=>(d.texto||'').replace(/[^\S\n]+/g,' '));return(una(h,t=>t.match(LARGO)?.[0])||una(h,t=>t.match(CORTO)?.[0])).trim()};
 export const detalle=d=>{if(d.tipo==='pago'){const p=leerPago(d.texto);return[p.monto,p.dia].filter(Boolean).join(' · ')}return d.tipo==='hotel'?total(d):d.tipo==='factura'?total(d):''};
 // Los datos que se piden en un mostrador
 export function resumen(g){const h=g.filter(d=>!['pago','factura','otro'].includes(d.tipo)),d=h[0]||g[0],R=[],pon=(t,v)=>v&&R.push([t,v]);
