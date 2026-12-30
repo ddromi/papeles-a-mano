@@ -64,9 +64,28 @@ create policy "hojas: ver" on public.vistas_hojas for select to authenticated us
 create policy "hojas: borrar" on public.vistas_hojas for delete to authenticated using (exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid())));
 create policy "hojas: agregar" on public.vistas_hojas for insert to authenticated with check ((select privado.cuenta_viva()) and exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid())));
 create policy "hojas: cambiar" on public.vistas_hojas for update to authenticated using (exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid()))) with check ((select privado.cuenta_viva()) and exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid())));
-create function public.ver_vista(v text) returns json language sql stable security definer set search_path='' as
-  $$ select json_build_object('ct',ct,'act',act) from public.vistas where id=v and vence>now() $$;
-create function public.ver_hoja(v text, hoja text) returns text language sql stable security definer set search_path='' as
-  $$ select p.ct from public.vistas_hojas p join public.vistas x on x.id=p.vista where p.vista=v and p.h=hoja and x.vence>now() $$;
-revoke all on function public.ver_vista(text), public.ver_hoja(text,text) from public;
-grant execute on function public.ver_vista(text), public.ver_hoja(text,text) to anon, authenticated;
+-- Un permiso por teléfono. La invitación sirve una sola vez y queda atada al primer teléfono que la abre. Acá solo hay huellas.
+create table public.vistas_llaves(
+  id uuid primary key, vista text not null references public.vistas on delete cascade,
+  cod text not null unique check(length(cod)=64), vence timestamptz not null, ap text, usado timestamptz);
+create index vistas_llaves_vista on public.vistas_llaves(vista);
+alter table public.vistas_llaves enable row level security;
+revoke all on public.vistas_llaves from anon, authenticated;
+grant select, delete on public.vistas_llaves to authenticated;
+grant insert(id,vista,cod,vence) on public.vistas_llaves to authenticated;
+create policy "llaves: ver" on public.vistas_llaves for select to authenticated using (exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid())));
+create policy "llaves: borrar" on public.vistas_llaves for delete to authenticated using (exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid())));
+create policy "llaves: agregar" on public.vistas_llaves for insert to authenticated with check ((select privado.cuenta_viva()) and exists(select 1 from public.vistas v where v.id=vista and v.user_id=(select auth.uid())));
+create function privado.huella(x text) returns text language sql immutable set search_path='' as $$ select encode(sha256(convert_to(x,'UTF8')),'hex') $$;
+create function public.canjear(v text, codigo text, aparato text) returns boolean language plpgsql volatile security definer set search_path='' as $$
+begin
+  if length(aparato)<30 then return false; end if;
+  update public.vistas_llaves set ap=privado.huella(aparato), usado=now() where vista=v and cod=privado.huella(codigo) and ap is null and vence>now();
+  return exists(select 1 from public.vistas_llaves where vista=v and cod=privado.huella(codigo) and ap=privado.huella(aparato));
+end $$;
+create function public.ver_vista(v text, aparato text) returns json language sql stable security definer set search_path='' as
+  $$ select json_build_object('ct',x.ct,'act',x.act) from public.vistas x where x.id=v and x.vence>now() and exists(select 1 from public.vistas_llaves l where l.vista=v and l.ap=privado.huella(aparato)) $$;
+create function public.ver_hoja(v text, hoja text, aparato text) returns text language sql stable security definer set search_path='' as
+  $$ select p.ct from public.vistas_hojas p join public.vistas x on x.id=p.vista where p.vista=v and p.h=hoja and x.vence>now() and exists(select 1 from public.vistas_llaves l where l.vista=v and l.ap=privado.huella(aparato)) $$;
+revoke all on function privado.huella(text), public.canjear(text,text,text), public.ver_vista(text,text), public.ver_hoja(text,text,text) from public;
+grant execute on function public.canjear(text,text,text), public.ver_vista(text,text), public.ver_hoja(text,text,text) to anon, authenticated;

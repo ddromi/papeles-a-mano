@@ -1,4 +1,4 @@
-// Compartir para ver: un enlace por viajero. Todo sube cifrado con una clave propia del enlace, que va después del # y nunca llega al servidor.
+// Compartir para ver. Cada teléfono entra con una invitación de un solo uso, que queda atada a él: reenviada, no abre. Todo sube cifrado con una clave propia del enlace, que va después del # y nunca llega al servidor.
 import{CONF}from'./nube.js';
 const te=new TextEncoder,td=new TextDecoder,JS={'content-type':'application/json'};
 export const a64=u=>{let s='';const b=new Uint8Array(u);for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)},de64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt());
@@ -8,7 +8,12 @@ export const abrirClave=k=>crypto.subtle.importKey('raw',de64(k),'AES-GCM',false
 const sellar=async(k,b)=>{const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,b)),r=new Uint8Array(12+c.length);r.set(iv);r.set(c,12);return a64(r)};
 export const abrir=async(k,s)=>{const b=de64(s);return crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},k,b.subarray(12))};
 export const leerIndice=async(k,s)=>JSON.parse(td.decode(await abrir(k,s)));
-export const enlace=v=>new URL('ver.html',location.href.split(/[?#]/)[0]).href+`#${v.id}.${v.k}`;
+export const secreto=()=>azar(32);
+const huella=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(x)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+// Una invitación para un teléfono. El servidor solo guarda la huella del código
+export async function invitar(con,v,minutos){const c=azar(18),id=crypto.randomUUID();await con('/rest/v1/vistas_llaves',{method:'POST',headers:{...JS,prefer:'return=minimal'},body:JSON.stringify({id,vista:v.id,cod:await huella(c),vence:new Date(Date.now()+minutos*6e4).toISOString()})});return{id,url:new URL('ver.html',location.href.split(/[?#]/)[0]).href+`#${v.id}.${v.k}.${c}`}}
+export const llaves=async(con,v)=>(await con('/rest/v1/vistas_llaves?select=id,usado&vista=eq.'+encodeURIComponent(v.id))).json();
+export const quitar=(con,id)=>con('/rest/v1/vistas_llaves?id=eq.'+encodeURIComponent(id),{method:'DELETE'});
 // Del dueño. con: pedidos con su cuenta. indice.docs[].hojas trae la marca de cada hoja; leer(marca) devuelve la imagen
 export async function publicar(con,v,indice,vence,leer){const k=await abrirClave(v.k),q=encodeURIComponent(v.id),fila={id:v.id,vence,act:new Date().toISOString()},M={...JS,prefer:'resolution=merge-duplicates,return=minimal'};
  const hay=new Set((await(await con(`/rest/v1/vistas_hojas?select=h&vista=eq.${q}`)).json()).map(x=>x.h)),van=new Set(indice.docs.flatMap(d=>d.hojas)),ct=await sellar(k,te.encode(JSON.stringify(indice)));
@@ -19,4 +24,4 @@ export async function publicar(con,v,indice,vence,leer){const k=await abrirClave
 export const cortar=(con,v)=>con('/rest/v1/vistas?id=eq.'+encodeURIComponent(v.id),{method:'DELETE'});
 // De quien mira, sin cuenta
 const rpc=async(f,b)=>{const x=await fetch(CONF.url+'/rest/v1/rpc/'+f,{method:'POST',headers:{...JS,apikey:CONF.key},body:JSON.stringify(b)});if(!x.ok)throw Error('error '+x.status);return x.json()};
-export const verVista=v=>rpc('ver_vista',{v}),verHoja=(v,hoja)=>rpc('ver_hoja',{v,hoja});
+export const canjear=(v,codigo,aparato)=>rpc('canjear',{v,codigo,aparato}),verVista=(v,aparato)=>rpc('ver_vista',{v,aparato}),verHoja=(v,hoja,aparato)=>rpc('ver_hoja',{v,hoja,aparato});
