@@ -20,6 +20,8 @@ export const seccion=d=>['factura','pago'].includes(d.tipo)?'Factura y pago':d.c
 const SEC=['Código QR para salir','Reserva','Factura y pago','Otras partes'],orden=g=>g.some(d=>d.tipo==='estacionamiento')?d=>SEC.indexOf(seccion(d)):()=>0;
 function parte(a,b,reglas){if(a.tipo==='estacionamiento'||b.tipo==='estacionamiento')return estaciona(a,b);if((a.tipo==='pago')!==(b.tipo==='pago')){const[p,d]=a.tipo==='pago'?[a,b]:[b,a];return['hotel','traslado','vuelo','auto','entrada','seguro'].includes(d.tipo)&&deReserva(p,d)}if(a.tipo==='pago')return false;const A=datos(a),B=datos(b),otro=a.tipo==='otro'||b.tipo==='otro',mismo=a.tipo===b.tipo;
  if(!mismo&&!otro||a.de&&b.de&&a.de!==b.de)return false;
+ // El pasaje trae los números de pasaporte: eso no lo hace parte del pasaporte
+ if(!mismo&&[a,b].some(d=>['pasaporte','dni'].includes(d.tipo)))return false;
  if(a.fecha&&b.fecha&&dias(a.fecha,b.fecha)>45)return false;
  if(imagen(a)&&imagen(b)&&!(a.cod&&b.cod)&&sigue(A,B)!==sigue(B,A))return true;
  if(a.tipo==='embarque'||b.tipo==='embarque'||a.de!==b.de&&!otro)return false;
