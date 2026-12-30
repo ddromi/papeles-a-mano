@@ -1,13 +1,13 @@
 // El viaje día por día, armado con lo que dicen los papeles. Cada paso abre el suyo
 import{eticketDO,tasaLima,iso,mas}from'./buscar.js';
 import{vuelosDe,tramos}from'./reservas.js';
-import{delViaje,tasas}from'./faltantes.js';
+import{delViaje,tasas,ajeno}from'./faltantes.js';
 import{nombreHotel,direccion,instrucciones}from'./ficha.js';
 const CIUDAD={MDZ:'Mendoza',LIM:'Lima',PUJ:'Punta Cana',EZE:'Buenos Aires',AEP:'Buenos Aires',COR:'Córdoba',SCL:'Santiago',GRU:'San Pablo',GIG:'Río de Janeiro',PTY:'Panamá',BOG:'Bogotá',SDQ:'Santo Domingo',MIA:'Miami',MAD:'Madrid',MVD:'Montevideo',CUN:'Cancún',HAV:'La Habana'},ciu=c=>CIUDAD[c]||c,sig=(s,n)=>iso(mas(new Date(s+'T12:00'),n));
 const hh=s=>(s||'').padStart(5,'0');
 // Horarios de una tarjeta de embarque: mandan sobre los del pasaje, que pudo cambiar
 const tarjeta=d=>{const t=(d.texto||'').replace(/\s+/g,' '),m=(d.cod?.titulo||d.titulo||'').match(/\b([A-Z]{3}) a ([A-Z]{3}), (\w{2}\d{3,4})/);if(!m)return null;return{d,num:m[3],f:d.cod?.fecha||d.fecha,de:m[1],a:m[2],hs:hh(t.match(new RegExp(`\\b(\\d{1,2}:\\d{2}) ${m[1]}\\b`))?.[1]),hl:hh(t.match(new RegExp(`\\b${m[2]} (\\d{1,2}:\\d{2})\\b`))?.[1]),pta:t.match(/en puerta de embarque (?:el embarque finalizar[aá] )?(\d{1,2}:\d{2})/i)?.[1]||'',fin:t.match(/finalizar[aá][^\d]{0,12}(?:\d{1,2}:\d{2} )?a las (\d{1,2}:\d{2})/i)?.[1]||''}};
-export function linea(todos,v){if(!v?.ida)return[];const D=todos.filter(d=>!d.foto&&!d.rev&&delViaje(d,v)),R=[],T=tramos(D),pon=(f,k,x)=>f&&R.push({f,k,...x});
+export function linea(todos,v){if(!v?.ida)return[];const D=todos.filter(d=>!d.foto&&!d.rev&&delViaje(d,v)&&!ajeno(d,v)),R=[],T=tramos(D),pon=(f,k,x)=>f&&R.push({f,k,...x});
  const E=D.filter(d=>d.tipo==='embarque').map(tarjeta).filter(Boolean),V=new Map;
  for(const d of D.filter(d=>d.tipo==='vuelo'))for(const x of vuelosDe(d.texto)){const k=x.num+x.sale;if(V.has(k))continue;const z=(d.texto||'').replace(/\s+/g,' ').match(new RegExp(x.num.slice(0,2)+'[ -]?'+x.num.slice(2)+'\\b(.{0,160}?)\\d{1,2}/\\d{1,2}/\\d{2}'))?.[1]||'',C=[...new Set(Object.values(CIUDAD))].map(n=>[n,z.indexOf(n)]).filter(c=>c[1]>=0).sort((a,b)=>a[1]-b[1]).map(c=>c[0]);V.set(k,{num:x.num,...(C.length===2?{de:C[0],a:C[1]}:{}),f:x.sale,hs:x.hs,hl:x.hl,fl:x.llega,id:d.id})}
  for(const e of E){const k=e.num+e.f,x=V.get(k)||{num:e.num,f:e.f,hs:'',hl:'',fl:e.f,id:e.d.id};V.set(k,{...x,hs:e.hs.trim()||x.hs,hl:e.hl.trim()||x.hl,de:e.de,a:e.a,pta:e.pta||x.pta||'',fin:e.fin||x.fin||'',ids:[...(x.ids||[]),e.d.id]})}
