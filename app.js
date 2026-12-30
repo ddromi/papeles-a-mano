@@ -406,6 +406,9 @@ const senal=(t,ok)=>{for(const x of document.querySelectorAll('.senal')){x.textC
 const habia=!!navigator.serviceWorker?.controller;navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(habia&&!llave&&!$('cl').value&&!document.querySelector('dialog[open]'))return location.reload();if(habia)di('Hay una versión nueva. Cerrá la app y volvé a abrirla para usarla.',12000)});
 async function offline(){try{if(!('serviceWorker'in navigator))throw 0;senal('Preparando para usar sin señal…',true);await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;senal('Lista para usar sin señal',true)}catch{senal(navigator.serviceWorker?.controller?'Lista para usar sin señal':'Versión de prueba: necesita señal para abrirse',!!navigator.serviceWorker?.controller)}}
 offline();
+// La dirección cambió. El aviso sale solo en la vieja, y recién cuando la nueva responde
+const CASA='https://papeles.cumbralia.com/';$('mudir').onclick=()=>navigator.clipboard.writeText(CASA).then(()=>di('Copiada. Pegala en Safari o Chrome.'),()=>di(CASA,20000));
+if(location.hostname==='ddromi.github.io')fetch(CASA+'manifest.webmanifest',{cache:'no-store'}).then(r=>{$('mudanza').hidden=!r.ok||!!inv},()=>{});
 try{if(!await arrancarInvitado()){db=await abrirDb();await bloquear(true)}}catch{$('ct').textContent='No puedo guardar en este navegador';$('cform').hidden=true;ver('clave')}
 
 for(const[q,n]of[['qué me falta','lista'],['embarque','pase'],['pasaporte','pasaporte'],['hotel','cama'],['seguro','escudo']])document.querySelector(`.chips [data-q="${q}"]`)?.insertAdjacentHTML('afterbegin',dibujo(n));
